@@ -82,10 +82,33 @@
     return tip;
   }
 
-  function drawGridAndYAxis(svg, pad, plotW, plotH, ticks, yMax, unitSuffix) {
+  function niceRangeTicks(minVal, maxVal, count) {
+    var target = count || 4;
+    var lo = Math.min(0, Number.isFinite(minVal) ? minVal : 0);
+    var hi = Math.max(0, Number.isFinite(maxVal) ? maxVal : 0);
+    var span = hi - lo;
+    if (!span || span <= 0) return [0, 25, 50, 75, 100];
+    var rough = span / target;
+    var pow10 = Math.pow(10, Math.floor(Math.log10(rough)));
+    var norm = rough / pow10;
+    var stepNorm = norm <= 1 ? 1 : norm <= 2 ? 2 : norm <= 5 ? 5 : 10;
+    var step = stepNorm * pow10;
+    var start = Math.floor(lo / step) * step;
+    var end = Math.ceil(hi / step) * step;
+    var ticks = [];
+    for (var v = start; v <= end + step * 0.001; v += step) {
+      ticks.push(Math.round(v * 10000) / 10000);
+      if (ticks.length > 12) break;
+    }
+    return ticks;
+  }
+
+  function drawGridAndYAxis(svg, pad, plotW, plotH, ticks, yMax, unitSuffix, yMin) {
     var g = svgEl('g');
+    var minY = yMin !== undefined ? yMin : 0;
+    var span = (yMax - minY) || 1;
     ticks.forEach(function (val) {
-      var y = pad.top + plotH - (val / yMax) * plotH;
+      var y = pad.top + plotH - ((val - minY) / span) * plotH;
       g.appendChild(svgEl('line', {
         x1: pad.left,
         y1: y,
@@ -101,7 +124,7 @@
         'text-anchor': 'end',
         fill: 'var(--text-soft)',
         'font-size': '11'
-      }, fmtNum(val, val < 10 && val % 1 !== 0 ? 1 : 0) + (unitSuffix || '')));
+      }, fmtNum(val, Math.abs(val) < 10 && val % 1 !== 0 ? 1 : 0) + (unitSuffix || '')));
     });
     svg.appendChild(g);
   }
@@ -136,7 +159,7 @@
 
     var maxSum = 0;
     rows.forEach(function (r) {
-      var s = (r.self || 0) + (r.imp || 0) + (r.exp || 0);
+      var s = Math.max(0, r.self || 0) + Math.max(0, r.imp || 0) + Math.max(0, r.exp || 0);
       if (s > maxSum) maxSum = s;
     });
 
@@ -295,6 +318,8 @@
 
     var points = [];
     var cum = 0;
+    var minCum = 0;
+    var maxCum = 0;
     points.push({
       label: fmtShortDate(intervals[0].from),
       date: intervals[0].from,
@@ -305,6 +330,8 @@
     intervals.forEach(function (iv) {
       var known = iv.savings !== null && iv.savings !== undefined;
       if (known) cum += iv.savings;
+      if (cum < minCum) minCum = cum;
+      if (cum > maxCum) maxCum = cum;
       points.push({
         label: fmtShortDate(iv.to),
         date: iv.to,
@@ -316,12 +343,17 @@
 
     var W = 560;
     var H = 250;
-    var pad = { top: 18, right: 16, bottom: 42, left: 52 };
+    var pad = { top: 18, right: 16, bottom: 42, left: 56 };
     var plotW = W - pad.left - pad.right;
     var plotH = H - pad.top - pad.bottom;
 
-    var ticks = niceTicks(cum, 4);
-    var yMax = ticks[ticks.length - 1] || 100;
+    var ticks = niceRangeTicks(minCum, maxCum, 4);
+    var yMin = ticks[0];
+    var yMax = ticks[ticks.length - 1];
+    var ySpan = (yMax - yMin) || 1;
+    var yOf = function (val) {
+      return pad.top + plotH - ((val - yMin) / ySpan) * plotH;
+    };
 
     var svg = svgEl('svg', {
       viewBox: '0 0 ' + W + ' ' + H,
@@ -330,12 +362,12 @@
       'aria-label': 'Kumulative Ersparnis in Euro'
     });
 
-    drawGridAndYAxis(svg, pad, plotW, plotH, ticks, yMax, ' €');
+    drawGridAndYAxis(svg, pad, plotW, plotH, ticks, yMax, ' €', yMin);
 
     var n = points.length;
     var coords = points.map(function (pt, idx) {
       var x = pad.left + (n === 1 ? plotW / 2 : (idx / (n - 1)) * plotW);
-      var y = pad.top + plotH - (pt.cum / yMax) * plotH;
+      var y = yOf(pt.cum);
       return { x: x, y: y, pt: pt };
     });
 
@@ -343,9 +375,10 @@
       return (i === 0 ? 'M' : 'L') + c.x.toFixed(1) + ' ' + c.y.toFixed(1);
     }).join(' ');
 
+    var yZero = yOf(0);
     var areaPath = linePath +
-      ' L' + coords[coords.length - 1].x.toFixed(1) + ' ' + (pad.top + plotH) +
-      ' L' + coords[0].x.toFixed(1) + ' ' + (pad.top + plotH) + ' Z';
+      ' L' + coords[coords.length - 1].x.toFixed(1) + ' ' + yZero.toFixed(1) +
+      ' L' + coords[0].x.toFixed(1) + ' ' + yZero.toFixed(1) + ' Z';
 
     svg.appendChild(svgEl('path', {
       d: areaPath,
@@ -397,7 +430,7 @@
           tip.innerHTML = '<strong>Start (' + c.pt.label + ')</strong>: 0,00 €';
         } else {
           tip.innerHTML = '<strong>Bis ' + c.pt.label + '</strong>: Gesamt <strong>' + fmtNum(c.pt.cum, 2) + ' €</strong>' +
-            (c.pt.delta !== null ? ' (+' + fmtNum(c.pt.delta, 2) + ' € im Intervall)' : ' (Solarertrag unbekannt)');
+            (c.pt.delta !== null ? ' (' + (c.pt.delta >= 0 ? '+' : '') + fmtNum(c.pt.delta, 2) + ' € im Intervall)' : ' (Solarertrag unbekannt)');
         }
       };
       hit.addEventListener('mouseenter', show);

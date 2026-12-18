@@ -722,7 +722,7 @@ input:focus, select:focus {
   display: block;
   width: 100%;
   height: auto;
-  overflow: visible;
+  overflow: hidden;
   user-select: none;
 }
 
