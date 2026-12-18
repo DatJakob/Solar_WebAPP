@@ -151,6 +151,18 @@
     }
   }
 
+  /* ---------- Core State Sync ---------- */
+
+  function recompute() {
+    if (!state.data || !Solar.calc) return;
+    state.intervals = Solar.calc.computeIntervals(state.data);
+    state.totals = Solar.calc.computeTotals(state.intervals);
+    state.systemsAgg = Solar.calc.aggregateBySystem(state.data, state.intervals);
+    state.monthlyAgg = Solar.calc.aggregateByMonth(state.intervals);
+    state.amort = Solar.calc.amortization(state.data, state.totals);
+    updateHeader();
+  }
+
   function updateHeader() {
     var readings = sortedReadings();
     var latestDate = readings.length ? readings[readings.length - 1].datetime : nowLocalDatetime();
