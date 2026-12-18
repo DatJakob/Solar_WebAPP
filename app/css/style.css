@@ -438,6 +438,19 @@ html, body {
   gap: 6px 14px;
 }
 
+.hint-period {
+  margin-top: 8px;
+  padding-top: 7px;
+  border-top: 1px dashed var(--border);
+  font-size: 0.83rem;
+  color: var(--text);
+}
+
+.hint-period-warn {
+  color: var(--danger);
+  font-weight: 600;
+}
+
 .reading-form {
   display: flex;
   flex-direction: column;
@@ -783,6 +796,66 @@ table.data-table {
 
 .data-table tbody tr:hover {
   background: var(--bg-subtle);
+}
+
+.data-table tfoot td {
+  border-top: 2px solid var(--border-strong);
+  border-bottom: none;
+  background: var(--bg-subtle);
+}
+
+.cost-items-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+  margin-top: 5px;
+}
+
+.cost-chip {
+  display: inline-block;
+  font-size: 0.74rem;
+  color: var(--text-muted);
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 2px 7px;
+}
+
+.cost-items-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.cost-item-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 96px 38px;
+  gap: 8px;
+  align-items: center;
+}
+
+.cost-item-row input {
+  min-width: 0;
+}
+
+.cost-item-amount {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.cost-items-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.cost-items-total {
+  font-size: 0.86rem;
+  font-weight: 700;
+  color: var(--text);
 }
 
 .row-actions {

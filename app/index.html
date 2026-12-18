@@ -58,7 +58,7 @@
             <div class="card-header">
               <div>
                 <h2>Neue Ablesung erfassen</h2>
-                <p class="muted">Datum/Uhrzeit und Zählerstände eintragen</p>
+                <p class="muted">Ablesedatum und Zählerstände eintragen</p>
               </div>
               <span id="shelly-mode-pill" class="badge badge-solar">Shelly: Zeitraum</span>
             </div>
@@ -71,10 +71,10 @@
             <form id="reading-form" class="reading-form" novalidate>
               <div class="form-row-dt">
                 <label class="field">
-                  <span class="field-label">Datum &amp; Uhrzeit</span>
+                  <span class="field-label">Ablesedatum</span>
                   <div class="dt-group">
-                    <input id="input-datetime" name="datetime" type="datetime-local" required>
-                    <button id="btn-now" type="button" class="btn btn-ghost btn-sm" title="Aktuelle Uhrzeit setzen">Jetzt</button>
+                    <input id="input-datetime" name="datetime" type="date" required>
+                    <button id="btn-now" type="button" class="btn btn-ghost btn-sm" title="Heutiges Datum setzen">Heute</button>
                   </div>
                 </label>
               </div>

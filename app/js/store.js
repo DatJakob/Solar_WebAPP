@@ -55,14 +55,40 @@
     if (!Number.isFinite(feedInTariff)) feedInTariff = 0;
 
     var systems = raw.systems.map(function (s, idx) {
-      var cost = s.costEur === null || s.costEur === undefined || s.costEur === ''
-        ? null
-        : Number(s.costEur);
+      var costItems = Array.isArray(s.costItems)
+        ? s.costItems
+            .map(function (item, itemIdx) {
+              if (!item || typeof item !== 'object') return null;
+              var amount = item.amountEur === null || item.amountEur === undefined || item.amountEur === ''
+                ? null
+                : Number(item.amountEur);
+              if (amount === null || !Number.isFinite(amount) || amount < 0) return null;
+              return {
+                id: String(item.id || ('ci-' + (idx + 1) + '-' + (itemIdx + 1))),
+                label: String(item.label || 'Kostenpunkt'),
+                amountEur: Math.round(amount * 100) / 100
+              };
+            })
+            .filter(function (item) { return item !== null; })
+        : [];
+
+      var cost = null;
+      if (costItems.length > 0) {
+        var sum = costItems.reduce(function (acc, item) { return acc + item.amountEur; }, 0);
+        cost = Math.round(sum * 100) / 100;
+      } else {
+        var legacy = s.costEur === null || s.costEur === undefined || s.costEur === ''
+          ? null
+          : Number(s.costEur);
+        cost = legacy !== null && Number.isFinite(legacy) ? legacy : null;
+      }
+
       return {
         id: String(s.id || ('s' + (idx + 1))),
         from: String(s.from || ''),
         name: String(s.name || ''),
-        costEur: cost !== null && Number.isFinite(cost) ? cost : null
+        costEur: cost,
+        costItems: costItems
       };
     });
 
@@ -233,8 +259,8 @@
 
     var rows = list.map(function (iv) {
       return [
-        csvEscape(iv.from),
-        csvEscape(iv.to),
+        csvEscape(String(iv.from || '').slice(0, 10)),
+        csvEscape(String(iv.to || '').slice(0, 10)),
         csvFmt(iv.days, 2),
         csvEscape(iv.systemName),
         csvFmt(iv.gridImport, 2),

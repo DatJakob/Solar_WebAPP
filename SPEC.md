@@ -5,10 +5,10 @@ Classic <script> tags only, global namespace: window.Solar = { calc, store, char
 ## Datenmodell (JSON, version 1)
 { "version":1,
   "settings": { "shellyMode":"period"|"cumulative", "tariffs":[{"from":"2024-01-01","pricePerKwh":0.294}], "feedInTariff":0 },
-  "systems": [ {"id":"s1","from":"2024-08-08","name":"800W Solar + 600W Wechselrichter","costEur":null}, ... ],
+  "systems": [ {"id":"s1","from":"2024-08-08","name":"800W Solar + 600W Wechselrichter","costEur":null,"costItems":[]}, ... ],
   "readings": [ {"id":"r1","datetime":"2025-04-10T12:00","gridImportKwh":1559,"gridExportKwh":64,"shellyKwh":null,"note":""}, ... ],
   "yearlyConsumption": [ {"year":2013,"kwh":4206}, ... ] }
-datetime = local "YYYY-MM-DDTHH:mm". Seed readings use T12:00.
+datetime = date "YYYY-MM-DD" (legacy/seed values may carry "T12:00", normalized to 12:00 UTC internally).
 Shelly in "period" mode belongs to the LATER reading of the interval (production since previous reading).
 
 ## Seed (from Solar_V3.xlsx)
@@ -30,7 +30,8 @@ API:
  validateReading(data, reading) -> {errors[],warnings[]} (meter values must be ≥ neighbours, datetime unique, plausibility)
  previewInterval(data, draft) -> {interval, warnings}
  tariffAt(settings, isoDate) -> number; parseNumber(str) -> number|null (accepts "1.234,5", "1234,5", "1234.5")
- amortization(data, totals) -> {invest, savings, percent} (sum of systems.costEur, null if none)
+ systemTotalCost(sys) -> number|null (sum of costItems[].amountEur if present, else costEur)
+ amortization(data, totals) -> {invest, savings, percent} (sum of systemTotalCost, null if none)
 
 ## Excel-Kontrollwerte (must match)
 Interval →2025-06-15: days 66, import 284, export 233, solar 448, self 215, selfRate 0.4799, savings 63.21.
@@ -42,4 +43,4 @@ Totals up to 2026-06-28 (last interval 2026-06-28→2026-12-18 has solar null): 
 loadData(): localStorage "solar-data-v1" → else SOLAR_SEED. saveData(data) writes localStorage. storageMode() -> "local". exportJson(data) (download), importJson(file) -> validated data, exportCsv(intervals).
 
 ## UI (German, mobile-first, light/dark)
-Tabs: "Erfassen" (default; datetime default=now, 3 large inputmode=decimal fields, last reading shown as hint, live preview of the new interval incl. warnings, Speichern), "Übersicht" (KPI cards: Ersparnis gesamt €, Eigenverbrauchsquote, Autarkie, Solarertrag, Ø Verbrauch/Tag, seit letzter Ablesung; charts: kWh/Tag per interval stacked Netzbezug/Eigenverbrauch/Einspeisung, monthly prorated chart, cumulative savings line, yearly consumption bars, Anlagen-Phasen comparison table, Amortisation progress), "Verlauf" (readings + computed intervals table, edit/delete), "Einstellungen" (Tarife, Einspeisevergütung, Shelly-Modus, Anlagen-Phasen add/edit incl. Kosten, Jahresverbrauch table, Export JSON/CSV, Import JSON, Reset auf Seed, storage mode indicator).
+Tabs: "Erfassen" (default; date-only default=today, 3 large inputmode=decimal fields, last reading + valid period shown as hint, live preview of the new interval incl. warnings, Speichern), "Übersicht" (KPI cards: Ersparnis gesamt €, Eigenverbrauchsquote, Autarkie, Solarertrag, Ø Verbrauch/Tag, seit letzter Ablesung; charts: kWh/Tag per interval stacked Netzbezug/Eigenverbrauch/Einspeisung, monthly prorated chart, cumulative savings line, yearly consumption bars, Anlagen-Phasen comparison table, Amortisation progress), "Verlauf" (readings with Zeitraum column + computed intervals table, edit/delete), "Einstellungen" (Tarife, Einspeisevergütung, Shelly-Modus, Anlagen-Phasen add/edit incl. multiple itemized costItems, Jahresverbrauch table, Export JSON/CSV, Import JSON, Reset auf Seed, storage mode indicator).

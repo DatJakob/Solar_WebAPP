@@ -33,20 +33,14 @@
     return JSON.parse(JSON.stringify(obj));
   }
 
-  function nowLocalDatetime() {
+  function todayIsoDate() {
     var d = new Date();
     var pad = function (n) { return n < 10 ? '0' + n : String(n); };
-    return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) +
-      'T' + pad(d.getHours()) + ':' + pad(d.getMinutes());
+    return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
   }
 
   function fmtDateTime(iso) {
-    if (!iso) return '–';
-    var parts = iso.split('T');
-    var d = parts[0].split('-');
-    if (d.length !== 3) return iso;
-    var dateStr = d[2] + '.' + d[1] + '.' + d[0];
-    return parts[1] ? dateStr + ', ' + parts[1].slice(0, 5) : dateStr;
+    return fmtDate(iso);
   }
 
   function fmtDate(iso) {
@@ -165,7 +159,7 @@
 
   function updateHeader() {
     var readings = sortedReadings();
-    var latestDate = readings.length ? readings[readings.length - 1].datetime : nowLocalDatetime();
+    var latestDate = readings.length ? readings[readings.length - 1].datetime : todayIsoDate();
     var sys = activeSystemForDate(latestDate);
     var sysEl = $('header-system-name');
     if (sysEl) {
@@ -236,13 +230,13 @@
   function initErfassen() {
     var dtInput = $('input-datetime');
     if (dtInput && !dtInput.value) {
-      dtInput.value = nowLocalDatetime();
+      dtInput.value = todayIsoDate();
     }
 
     var btnNow = $('btn-now');
     if (btnNow) {
       btnNow.addEventListener('click', function () {
-        $('input-datetime').value = nowLocalDatetime();
+        $('input-datetime').value = todayIsoDate();
         renderErfassen();
       });
     }
@@ -272,15 +266,24 @@
     }
   }
 
-  function findPreviousReading(datetime) {
+  function findPreviousReading(dateStr) {
     var list = sortedReadings();
     if (!list.length) return null;
-    if (!datetime) return list[list.length - 1];
+    var targetDate = String(dateStr || '').slice(0, 10);
+    if (!targetDate) return list[list.length - 1];
     var prev = null;
     for (var i = 0; i < list.length; i++) {
-      if (list[i].datetime < datetime) prev = list[i];
+      if (String(list[i].datetime || '').slice(0, 10) < targetDate) prev = list[i];
     }
     return prev || list[list.length - 1];
+  }
+
+  function daysBetweenDates(fromIso, toIso) {
+    if (!Solar.calc || typeof Solar.calc.parseDatetimeMs !== 'function') return null;
+    var a = Solar.calc.parseDatetimeMs(String(fromIso || '').slice(0, 10));
+    var b = Solar.calc.parseDatetimeMs(String(toIso || '').slice(0, 10));
+    if (!Number.isFinite(a) || !Number.isFinite(b)) return null;
+    return (b - a) / 86400000;
   }
 
   function renderErfassen() {
@@ -290,20 +293,32 @@
       pill.textContent = mode === 'cumulative' ? 'Shelly: Gesamtzähler' : 'Shelly: Zeitraum';
     }
 
-    var dt = $('input-datetime').value || nowLocalDatetime();
+    var dt = ($('input-datetime').value || todayIsoDate()).slice(0, 10);
     var prev = findPreviousReading(dt);
+    var periodDays = prev && dt ? daysBetweenDates(prev.datetime, dt) : null;
     var hintBox = $('last-reading-hint');
     if (hintBox) {
       if (prev) {
+        var periodHtml = '';
+        if (periodDays !== null) {
+          if (periodDays > 0) {
+            periodHtml = '<div class="hint-period">Gültiger Zeitraum: <strong>' +
+              escapeHtml(fmtDate(prev.datetime)) + ' → ' + escapeHtml(fmtDate(dt)) +
+              '</strong> (' + fmtIntOrDec(periodDays) + ' Tage)</div>';
+          } else if (periodDays === 0) {
+            periodHtml = '<div class="hint-period hint-period-warn">Gleiches Datum wie letzte Ablesung – bitte anderes Datum wählen.</div>';
+          }
+        }
         hintBox.innerHTML =
-          '<div class="hint-title">Letzte Ablesung (' + escapeHtml(fmtDateTime(prev.datetime)) + ')</div>' +
+          '<div class="hint-title">Letzte Ablesung (' + escapeHtml(fmtDate(prev.datetime)) + ')</div>' +
           '<div class="hint-values">' +
             '<span>Netzbezug: <strong>' + fmtIntOrDec(prev.gridImportKwh) + ' kWh</strong></span>' +
             '<span>Einspeisung: <strong>' + fmtIntOrDec(prev.gridExportKwh) + ' kWh</strong></span>' +
             (prev.shellyKwh !== null && prev.shellyKwh !== undefined
               ? '<span>Shelly: <strong>' + fmtIntOrDec(prev.shellyKwh) + ' kWh</strong></span>'
               : '') +
-          '</div>';
+          '</div>' +
+          periodHtml;
       } else {
         hintBox.innerHTML = '<div class="hint-title">Erste Ablesung</div><div class="hint-values">Noch keine früheren Zählerstände vorhanden.</div>';
       }
@@ -319,7 +334,9 @@
         ? (prev && prev.shellyKwh !== null && prev.shellyKwh !== undefined
             ? 'Fortlaufender Zähler (Vorher: ' + fmtIntOrDec(prev.shellyKwh) + ' kWh)'
             : 'Fortlaufender Shelly-Gesamtzähler (leer = unbekannt)')
-        : 'Ertrag seit letzter Ablesung (leer = unbekannt)';
+        : (prev && periodDays !== null && periodDays > 0
+            ? 'Ertrag im Zeitraum ' + fmtDate(prev.datetime) + ' – ' + fmtDate(dt) + ' (' + fmtIntOrDec(periodDays) + ' Tage) · leer = unbekannt'
+            : 'Ertrag seit letzter Ablesung (leer = unbekannt)');
     }
 
     updateErfassenPreview();
@@ -337,7 +354,7 @@
     var sh = rawSh === '' ? null : Solar.calc.parseNumber(rawSh);
 
     var parseErrors = [];
-    if (!dt) parseErrors.push('Bitte Datum und Uhrzeit angeben.');
+    if (!dt) parseErrors.push('Bitte ein Ablesedatum angeben.');
     if (rawImp !== '' && imp === null) parseErrors.push('Netzbezug ist keine gültige Zahl.');
     if (rawExp !== '' && exp === null) parseErrors.push('Einspeisung ist keine gültige Zahl.');
     if (rawSh !== '' && sh === null) parseErrors.push('Solarertrag (Shelly) ist keine gültige Zahl.');
@@ -436,7 +453,7 @@
       return;
     }
 
-    prevSub.textContent = fmtDateTime(iv.from) + ' → ' + fmtDateTime(iv.to) + ' (' + fmtNum(iv.days, 1) + ' Tage) · ' + (iv.systemName || '');
+    prevSub.textContent = 'Zeitraum: ' + fmtDate(iv.from) + ' → ' + fmtDate(iv.to) + ' (' + fmtIntOrDec(iv.days) + ' Tage) · ' + (iv.systemName || '');
     prevWrap.className = 'preview-metrics';
     prevWrap.innerHTML =
       metricBox('Netzbezug', '+' + fmtKwh(iv.gridImport, 1), fmtNum(iv.perDay && iv.perDay.gridImport, 2) + ' kWh/Tag', 'val-import') +
@@ -446,7 +463,7 @@
       metricBox('Hausverbrauch', iv.houseConsumption === null ? '–' : fmtKwh(iv.houseConsumption, 1), fmtNum(iv.perDay && iv.perDay.houseConsumption, 2) + ' kWh/Tag', '') +
       metricBox('Autarkie', fmtPct(iv.autarky), 'Selbstversorgung', 'val-self') +
       metricBox('Ersparnis', fmtEur(iv.savings), fmtNum(iv.perDay && iv.perDay.savings, 2) + ' €/Tag', 'val-export') +
-      metricBox('Zeitraum', fmtNum(iv.days, 1) + ' Tage', iv.systemName || '–', '');
+      metricBox('Zeitraum', fmtIntOrDec(iv.days) + ' Tage', fmtDate(iv.from) + ' → ' + fmtDate(iv.to), '');
   }
 
   function metricBox(label, value, sub, valClass) {
@@ -496,7 +513,7 @@
       $('input-export').value = '';
       $('input-shelly').value = '';
       $('input-note').value = '';
-      $('input-datetime').value = nowLocalDatetime();
+      $('input-datetime').value = todayIsoDate();
       renderErfassen();
     }).catch(function () { /* toast already shown */ });
   }
@@ -683,15 +700,29 @@
   function renderReadingsTable() {
     var wrap = $('readings-table-wrap');
     if (!wrap) return;
-    var list = sortedReadings().slice().reverse();
-    if (!list.length) {
+    var asc = sortedReadings();
+    if (!asc.length) {
       wrap.innerHTML = '<div class="preview-empty">Keine Ablesungen vorhanden.</div>';
       return;
     }
 
+    var prevById = {};
+    for (var i = 1; i < asc.length; i++) {
+      prevById[asc[i].id] = asc[i - 1];
+    }
+
+    var list = asc.slice().reverse();
     var rows = list.map(function (r) {
+      var prev = prevById[r.id] || null;
+      var periodCell = '<span class="muted">Startablesung</span>';
+      if (prev) {
+        var d = daysBetweenDates(prev.datetime, r.datetime);
+        periodCell = escapeHtml(fmtDate(prev.datetime)) + ' → ' + escapeHtml(fmtDate(r.datetime)) +
+          (d !== null ? ' <span class="muted">(' + fmtIntOrDec(d) + ' Tage)</span>' : '');
+      }
       return '<tr>' +
-        '<td><strong>' + escapeHtml(fmtDateTime(r.datetime)) + '</strong></td>' +
+        '<td><strong>' + escapeHtml(fmtDate(r.datetime)) + '</strong></td>' +
+        '<td>' + periodCell + '</td>' +
         '<td class="num val-import">' + fmtIntOrDec(r.gridImportKwh) + ' kWh</td>' +
         '<td class="num val-export">' + fmtIntOrDec(r.gridExportKwh) + ' kWh</td>' +
         '<td class="num val-solar">' + (r.shellyKwh === null || r.shellyKwh === undefined ? '–' : fmtIntOrDec(r.shellyKwh) + ' kWh') + '</td>' +
@@ -706,7 +737,8 @@
     wrap.innerHTML =
       '<table class="data-table">' +
         '<thead><tr>' +
-          '<th>Datum &amp; Uhrzeit</th>' +
+          '<th>Ablesedatum</th>' +
+          '<th>Zeitraum</th>' +
           '<th class="num">Netzbezug</th>' +
           '<th class="num">Einspeisung</th>' +
           '<th class="num">Shelly</th>' +
@@ -735,8 +767,8 @@
 
     openModal('Ablesung bearbeiten',
       '<form id="modal-edit-reading-form" class="reading-form">' +
-        '<label class="field"><span class="field-label">Datum &amp; Uhrzeit</span>' +
-          '<input id="edit-dt" type="datetime-local" value="' + escapeHtml(reading.datetime) + '" required></label>' +
+        '<label class="field"><span class="field-label">Ablesedatum</span>' +
+          '<input id="edit-dt" type="date" value="' + escapeHtml(String(reading.datetime || '').slice(0, 10)) + '" required></label>' +
         '<label class="field"><span class="field-label">Netzbezug (kWh)</span>' +
           '<input id="edit-imp" type="text" inputmode="decimal" value="' + escapeHtml(String(reading.gridImportKwh)) + '" required></label>' +
         '<label class="field"><span class="field-label">Einspeisung (kWh)</span>' +
@@ -951,7 +983,7 @@
     openModal(existing ? 'Tarif bearbeiten' : 'Neuer Stromtarif',
       '<form id="modal-tariff-form" class="reading-form">' +
         '<label class="field"><span class="field-label">Gültig ab</span>' +
-          '<input id="tariff-from" type="date" value="' + escapeHtml(existing ? existing.from : nowLocalDatetime().slice(0, 10)) + '" required></label>' +
+          '<input id="tariff-from" type="date" value="' + escapeHtml(existing ? existing.from : todayIsoDate()) + '" required></label>' +
         '<label class="field"><span class="field-label">Preis (€/kWh)</span>' +
           '<input id="tariff-price" type="text" inputmode="decimal" value="' + escapeHtml(existing ? String(existing.pricePerKwh) : '0,294') + '" required></label>' +
         '<div id="modal-tariff-msg" class="messages-stack"></div>' +
@@ -985,17 +1017,46 @@
     });
   }
 
+  function getSystemTotalCost(sys) {
+    if (Solar.calc && typeof Solar.calc.systemTotalCost === 'function') {
+      return Solar.calc.systemTotalCost(sys);
+    }
+    if (!sys) return null;
+    if (Array.isArray(sys.costItems) && sys.costItems.length > 0) {
+      return sys.costItems.reduce(function (acc, item) {
+        return acc + (Number(item && item.amountEur) || 0);
+      }, 0);
+    }
+    return sys.costEur !== null && sys.costEur !== undefined ? Number(sys.costEur) : null;
+  }
+
   function renderSystemsList() {
     var wrap = $('systems-list');
     var systems = (state.data.systems || []).slice().sort(function (a, b) {
       return String(a.from).localeCompare(String(b.from));
     });
 
+    var grandTotal = 0;
+    var hasAnyCost = false;
+
     var rows = systems.map(function (s) {
+      var totalCost = getSystemTotalCost(s);
+      if (totalCost !== null && Number.isFinite(totalCost)) {
+        hasAnyCost = true;
+        grandTotal += totalCost;
+      }
+      var itemsHtml = '';
+      if (Array.isArray(s.costItems) && s.costItems.length > 0) {
+        itemsHtml = '<div class="cost-items-chips">' +
+          s.costItems.map(function (item) {
+            return '<span class="cost-chip">' + escapeHtml(item.label) + ': ' + fmtEur(item.amountEur) + '</span>';
+          }).join('') +
+        '</div>';
+      }
       return '<tr>' +
         '<td>' + escapeHtml(fmtDate(s.from)) + '</td>' +
-        '<td><strong>' + escapeHtml(s.name) + '</strong></td>' +
-        '<td class="num">' + (s.costEur === null || s.costEur === undefined ? '–' : fmtEur(s.costEur)) + '</td>' +
+        '<td><strong>' + escapeHtml(s.name) + '</strong>' + itemsHtml + '</td>' +
+        '<td class="num">' + (totalCost === null || totalCost === undefined ? '–' : '<strong>' + fmtEur(totalCost) + '</strong>') + '</td>' +
         '<td class="row-actions">' +
           '<button type="button" class="btn btn-secondary btn-sm" data-edit-sys="' + escapeHtml(s.id) + '">Bearbeiten</button>' +
           (systems.length > 1 ? '<button type="button" class="btn btn-danger-outline btn-sm" data-del-sys="' + escapeHtml(s.id) + '">Löschen</button>' : '') +
@@ -1003,10 +1064,15 @@
       '</tr>';
     }).join('');
 
+    var tfootHtml = hasAnyCost
+      ? '<tfoot><tr><td colspan="2"><strong>Gesamtinvestition</strong></td><td class="num"><strong>' + fmtEur(grandTotal) + '</strong></td><td></td></tr></tfoot>'
+      : '';
+
     wrap.innerHTML =
       '<table class="data-table">' +
-        '<thead><tr><th>Ab Datum</th><th>Bezeichnung</th><th class="num">Kosten (€)</th><th class="num">Aktionen</th></tr></thead>' +
+        '<thead><tr><th>Ab Datum</th><th>Bezeichnung &amp; Kostenpunkte</th><th class="num">Kosten (€)</th><th class="num">Aktionen</th></tr></thead>' +
         '<tbody>' + rows + '</tbody>' +
+        tfootHtml +
       '</table>';
 
     wrap.querySelectorAll('[data-edit-sys]').forEach(function (btn) {
@@ -1025,14 +1091,35 @@
   }
 
   function openSystemModal(existing) {
+    var initialItems = [];
+    if (existing && Array.isArray(existing.costItems) && existing.costItems.length > 0) {
+      initialItems = existing.costItems.map(function (it) {
+        return {
+          id: it.id || ('ci-' + Date.now()),
+          label: it.label || '',
+          amountEur: it.amountEur !== null && it.amountEur !== undefined ? String(it.amountEur) : ''
+        };
+      });
+    } else if (existing && existing.costEur !== null && existing.costEur !== undefined && existing.costEur !== '') {
+      initialItems = [{ id: 'ci-' + Date.now(), label: 'Anschaffungskosten', amountEur: String(existing.costEur) }];
+    } else {
+      initialItems = [{ id: 'ci-' + Date.now(), label: '', amountEur: '' }];
+    }
+
     openModal(existing ? 'Anlagen-Phase bearbeiten' : 'Neue Anlagen-Phase',
       '<form id="modal-sys-form" class="reading-form">' +
         '<label class="field"><span class="field-label">Ab Datum</span>' +
-          '<input id="sys-from" type="date" value="' + escapeHtml(existing ? existing.from : nowLocalDatetime().slice(0, 10)) + '" required></label>' +
+          '<input id="sys-from" type="date" value="' + escapeHtml(existing ? existing.from : todayIsoDate()) + '" required></label>' +
         '<label class="field"><span class="field-label">Bezeichnung</span>' +
           '<input id="sys-name" type="text" value="' + escapeHtml(existing ? existing.name : '') + '" placeholder="z. B. 2610W Solar + 4kWh Akku" required></label>' +
-        '<label class="field"><span class="field-label">Anschaffungskosten (€, optional)</span>' +
-          '<input id="sys-cost" type="text" inputmode="decimal" value="' + escapeHtml(existing && existing.costEur !== null && existing.costEur !== undefined ? String(existing.costEur) : '') + '" placeholder="z. B. 1200"></label>' +
+        '<div class="field">' +
+          '<span class="field-label">Kostenpunkte (€, optional)</span>' +
+          '<div id="cost-items-editor" class="cost-items-editor"></div>' +
+          '<div class="cost-items-footer">' +
+            '<button type="button" id="btn-add-cost-item" class="btn btn-secondary btn-sm">+ Kostenpunkt hinzufügen</button>' +
+            '<span id="cost-items-total" class="cost-items-total">Gesamtkosten Phase: –</span>' +
+          '</div>' +
+        '</div>' +
         '<div id="modal-sys-msg" class="messages-stack"></div>' +
         '<div class="modal-actions">' +
           '<button type="button" class="btn btn-ghost" id="modal-cancel">Abbrechen</button>' +
@@ -1041,26 +1128,109 @@
       '</form>'
     );
 
+    var editor = $('cost-items-editor');
+    var totalEl = $('cost-items-total');
+
+    function updateLiveCostTotal() {
+      var rows = editor.querySelectorAll('.cost-item-row');
+      var sum = 0;
+      var hasAny = false;
+      rows.forEach(function (row) {
+        var raw = (row.querySelector('.cost-item-amount').value || '').trim();
+        if (raw === '') return;
+        var val = Solar.calc.parseNumber(raw);
+        if (val !== null && val >= 0) {
+          hasAny = true;
+          sum += val;
+        }
+      });
+      totalEl.textContent = 'Gesamtkosten Phase: ' + (hasAny ? fmtEur(sum) : '–');
+    }
+
+    function addCostItemRow(item, shouldFocus) {
+      var row = document.createElement('div');
+      row.className = 'cost-item-row';
+      row.setAttribute('data-cost-id', (item && item.id) || ('ci-' + Date.now() + '-' + Math.floor(Math.random() * 1000)));
+      row.innerHTML =
+        '<input type="text" class="cost-item-label" placeholder="z. B. Solarpanel, Kabel, Halterung" value="' + escapeHtml(item ? item.label : '') + '">' +
+        '<input type="text" inputmode="decimal" class="cost-item-amount" placeholder="0,00" value="' + escapeHtml(item ? item.amountEur : '') + '">' +
+        '<button type="button" class="icon-btn cost-item-del" title="Kostenpunkt entfernen" aria-label="Kostenpunkt entfernen">✕</button>';
+
+      row.querySelector('.cost-item-amount').addEventListener('input', updateLiveCostTotal);
+      row.querySelector('.cost-item-del').addEventListener('click', function () {
+        editor.removeChild(row);
+        updateLiveCostTotal();
+      });
+
+      editor.appendChild(row);
+      if (shouldFocus) {
+        row.querySelector('.cost-item-label').focus();
+      }
+      updateLiveCostTotal();
+    }
+
+    initialItems.forEach(function (it) { addCostItemRow(it, false); });
+
+    $('btn-add-cost-item').addEventListener('click', function () {
+      addCostItemRow({ id: 'ci-' + Date.now() + '-' + Math.floor(Math.random() * 1000), label: '', amountEur: '' }, true);
+    });
+
     $('modal-cancel').addEventListener('click', closeModal);
     $('modal-sys-form').addEventListener('submit', function (e) {
       e.preventDefault();
       var from = $('sys-from').value;
       var name = ($('sys-name').value || '').trim();
-      var rawCost = ($('sys-cost').value || '').trim();
-      var cost = rawCost === '' ? null : Solar.calc.parseNumber(rawCost);
-      if (!from || !name || (rawCost !== '' && (cost === null || cost < 0))) {
-        $('modal-sys-msg').innerHTML = '<div class="alert alert-error">Bitte gültiges Datum, Bezeichnung und ggf. Kosten angeben.</div>';
+      var msgBox = $('modal-sys-msg');
+      msgBox.innerHTML = '';
+
+      if (!from || !name) {
+        msgBox.innerHTML = '<div class="alert alert-error">Bitte gültiges Datum und Bezeichnung angeben.</div>';
         return;
       }
+
+      var costItems = [];
+      var itemError = null;
+      editor.querySelectorAll('.cost-item-row').forEach(function (row) {
+        if (itemError) return;
+        var label = (row.querySelector('.cost-item-label').value || '').trim();
+        var rawAmt = (row.querySelector('.cost-item-amount').value || '').trim();
+        if (label === '' && rawAmt === '') return; // komplett leere Zeile ignorieren
+        if (label === '') {
+          itemError = 'Bitte für jeden Kostenpunkt mit Betrag eine Bezeichnung eingeben.';
+          return;
+        }
+        var amt = Solar.calc.parseNumber(rawAmt);
+        if (rawAmt === '' || amt === null || amt < 0) {
+          itemError = 'Bitte für „' + label + '“ einen gültigen Betrag (>= 0) eingeben.';
+          return;
+        }
+        costItems.push({
+          id: row.getAttribute('data-cost-id') || ('ci-' + Date.now()),
+          label: label,
+          amountEur: Math.round(amt * 100) / 100
+        });
+      });
+
+      if (itemError) {
+        msgBox.innerHTML = '<div class="alert alert-error">' + escapeHtml(itemError) + '</div>';
+        return;
+      }
+
+      var cost = costItems.length > 0
+        ? Math.round(costItems.reduce(function (acc, it) { return acc + it.amountEur; }, 0) * 100) / 100
+        : null;
+
       if (existing) {
         existing.from = from;
         existing.name = name;
+        existing.costItems = costItems;
         existing.costEur = cost;
       } else {
         state.data.systems.push({
           id: 's-' + Date.now(),
           from: from,
           name: name,
+          costItems: costItems,
           costEur: cost
         });
       }

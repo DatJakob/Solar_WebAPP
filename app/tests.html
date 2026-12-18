@@ -330,6 +330,40 @@
         var res = calc.amortization(withCost, totals);
         assertEqual(res.invest, 1500, 'Invest-Summe 1500');
         assertClose(res.percent, (397.488 / 1500) * 100, 0.01, 'Amortisations-Prozent');
+
+        var withItems = clone(seed);
+        withItems.systems[0].costItems = [
+          { id: 'c1', label: 'Solarpanel', amountEur: 350 },
+          { id: 'c2', label: 'Kabel', amountEur: 45 }
+        ];
+        withItems.systems[1].costEur = 105;
+        assertEqual(calc.systemTotalCost(withItems.systems[0]), 395, 'systemTotalCost aus costItems');
+        assertEqual(calc.systemTotalCost(withItems.systems[1]), 105, 'systemTotalCost Fallback costEur');
+        var resItems = calc.amortization(withItems, totals);
+        assertEqual(resItems.invest, 500, 'Invest-Summe aus costItems + costEur');
+      });
+
+      test('Reines Datum YYYY-MM-DD ohne Uhrzeit', function () {
+        var dateOnlyDraft = {
+          datetime: '2026-12-20',
+          gridImportKwh: 3495,
+          gridExportKwh: 532,
+          shellyKwh: 4
+        };
+        var val = calc.validateReading(seed, dateOnlyDraft);
+        assertEqual(val.errors.length, 0, 'YYYY-MM-DD ohne Fehler validiert');
+        var prev = calc.previewInterval(seed, dateOnlyDraft);
+        assert(prev.interval && prev.interval.days === 2, 'Exakt 2 Tage zu 2026-12-18');
+        assertEqual(prev.interval.gridImport, 8, 'Netzbezug Delta 8');
+        assertEqual(prev.interval.selfConsumption, 3, 'Eigenverbrauch 3');
+
+        var sameDay = calc.validateReading(seed, {
+          datetime: '2026-12-18',
+          gridImportKwh: 3495,
+          gridExportKwh: 532,
+          shellyKwh: 4
+        });
+        assert(sameDay.errors.length > 0, 'Gleiches Datum wird als Duplikat erkannt');
       });
 
       var passed = tests.filter(function (t) { return t.pass; }).length;

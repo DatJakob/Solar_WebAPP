@@ -4,15 +4,15 @@ Eine kompakte, mobilfreundliche Web-App zur Erfassung und Auswertung von Stromz�
 
 ## Funktionen
 
-- **Schnelle Erfassung (`Erfassen`)**: Aktuelles Datum/Uhrzeit vorbelegt, große Eingabefelder (kompatibel mit Punkt und Komma), Anzeige der letzten Ablesung als Orientierung sowie Live-Vorschau des neuen Intervalls inkl. Plausibilitäts-Warnungen.
+- **Schnelle Erfassung (`Erfassen`)**: Aktuelles Ablesedatum vorbelegt (ohne Uhrzeit), direkte Anzeige des gültigen Zeitraums seit der letzten Ablesung, große Eingabefelder (kompatibel mit Punkt und Komma) sowie Live-Vorschau des neuen Intervalls inkl. Plausibilitäts-Warnungen.
 - **Übersicht & Diagramme (`Übersicht`)**: Kennzahlen-Karten (Ersparnis gesamt, Eigenverbrauchsquote, Autarkie, Solarertrag, Ø Verbrauch/Tag, Tage seit letzter Ablesung), Amortisationsfortschritt, interaktive SVG-Diagramme (kWh/Tag pro Intervall, Monatswerte, kumulierte Ersparnis, historischer Jahresverbrauch) sowie ein Vergleich der Anlagen-Phasen.
 - **Verlauf (`Verlauf`)**: Chronologische Tabellen der Ablesungen und berechneten Intervalle mit Bearbeiten- und Löschen-Funktion.
-- **Einstellungen (`Einstellungen`)**: Stromtarife mit Gültigkeitsdatum, Einspeisevergütung, Umschaltung zwischen Shelly-Modus (`period` = Ertrag seit letzter Ablesung, `cumulative` = fortlaufender Zählerstand), Anlagen-Phasen inkl. Anschaffungskosten, historischer Jahresverbrauch, JSON-Export/Import, CSV-Export und Zurücksetzen auf den Seed-Stand.
+- **Einstellungen (`Einstellungen`)**: Stromtarife mit Gültigkeitsdatum, Einspeisevergütung, Umschaltung zwischen Shelly-Modus (`period` = Ertrag seit letzter Ablesung, `cumulative` = fortlaufender Zählerstand), Anlagen-Phasen inkl. einzelner Kostenpunkte (z. B. Solarpanel, Kabel), historischer Jahresverbrauch, JSON-Export/Import, CSV-Export und Zurücksetzen auf den Seed-Stand.
 
 ## Schnellstart (ohne Server, direkt am PC)
 
 1. Doppelklick auf `app/index.html` – die App öffnet sich direkt im Browser (`file://`).
-2. Im Tab **Erfassen** Datum/Uhrzeit sowie die 3 abgelesenen Werte (Zählerstand Bezug, Zählerstand Einspeisung, Shelly-Ertrag) eintragen und speichern.
+2. Im Tab **Erfassen** das Ablesedatum prüfen sowie die 3 abgelesenen Werte (Zählerstand Bezug, Zählerstand Einspeisung, Shelly-Ertrag) eintragen und speichern.
 
 ## Datenspeicherung & Sicherung in Git
 

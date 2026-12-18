@@ -655,18 +655,35 @@
     };
   }
 
+  function systemTotalCost(sys) {
+    if (!sys || typeof sys !== 'object') return null;
+    if (Array.isArray(sys.costItems) && sys.costItems.length > 0) {
+      var sum = 0;
+      var hasItem = false;
+      for (var i = 0; i < sys.costItems.length; i++) {
+        var item = sys.costItems[i];
+        if (!item) continue;
+        var amount = toFiniteOrNull(item.amountEur);
+        if (amount !== null) {
+          hasItem = true;
+          sum += amount;
+        }
+      }
+      if (hasItem) return sum;
+    }
+    var legacy = toFiniteOrNull(sys.costEur);
+    return legacy !== null ? legacy : null;
+  }
+
   function amortization(data, totals) {
     var systems = data && Array.isArray(data.systems) ? data.systems : [];
     var investSum = 0;
     var hasCost = false;
     for (var i = 0; i < systems.length; i++) {
-      var c = systems[i].costEur;
-      if (c !== null && c !== undefined && c !== '') {
-        var num = Number(c);
-        if (Number.isFinite(num)) {
-          hasCost = true;
-          investSum += num;
-        }
+      var num = systemTotalCost(systems[i]);
+      if (num !== null && Number.isFinite(num)) {
+        hasCost = true;
+        investSum += num;
       }
     }
     var savings = totals && totals.savings !== null && Number.isFinite(totals.savings)
@@ -701,6 +718,7 @@
     tariffAt: tariffAt,
     systemAt: systemAt,
     parseNumber: parseNumber,
+    systemTotalCost: systemTotalCost,
     amortization: amortization,
     sortReadings: sortReadings,
     parseDatetimeMs: parseDatetimeMs
