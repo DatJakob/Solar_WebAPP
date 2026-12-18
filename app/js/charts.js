@@ -1,0 +1,510 @@
+(function (global) {
+  'use strict';
+
+  var Solar = global.Solar = global.Solar || {};
+
+  var SVG_NS = 'http://www.w3.org/2000/svg';
+
+  function svgEl(tag, attrs, text) {
+    var el = document.createElementNS(SVG_NS, tag);
+    if (attrs) {
+      for (var k in attrs) {
+        if (Object.prototype.hasOwnProperty.call(attrs, k) && attrs[k] !== undefined && attrs[k] !== null) {
+          el.setAttribute(k, String(attrs[k]));
+        }
+      }
+    }
+    if (text !== undefined && text !== null) {
+      el.textContent = String(text);
+    }
+    return el;
+  }
+
+  function fmtNum(val, decimals) {
+    if (val === null || val === undefined || isNaN(val)) return '–';
+    var d = decimals === undefined ? 1 : decimals;
+    return Number(val).toLocaleString('de-DE', {
+      minimumFractionDigits: d,
+      maximumFractionDigits: d
+    });
+  }
+
+  function fmtShortDate(iso) {
+    if (!iso) return '';
+    var d = iso.slice(0, 10).split('-');
+    if (d.length !== 3) return iso;
+    return d[2] + '.' + d[1] + '.' + d[0].slice(2);
+  }
+
+  function fmtMonthLabel(key) {
+    if (!key) return '';
+    var p = key.split('-');
+    if (p.length !== 2) return key;
+    return p[1] + '/' + p[0].slice(2);
+  }
+
+  function niceTicks(maxVal, count) {
+    var target = count || 4;
+    if (!maxVal || maxVal <= 0) return [0, 1, 2, 3, 4];
+    var rough = maxVal / target;
+    var pow10 = Math.pow(10, Math.floor(Math.log10(rough)));
+    var norm = rough / pow10;
+    var stepNorm = norm <= 1 ? 1 : norm <= 2 ? 2 : norm <= 5 ? 5 : 10;
+    var step = stepNorm * pow10;
+    var ticks = [];
+    for (var v = 0; v <= maxVal + step * 0.999; v += step) {
+      ticks.push(Math.round(v * 10000) / 10000);
+      if (ticks.length > 10) break;
+    }
+    return ticks;
+  }
+
+  function createLegend(items) {
+    var wrap = document.createElement('div');
+    wrap.className = 'chart-legend';
+    items.forEach(function (it) {
+      var item = document.createElement('span');
+      item.className = 'legend-item';
+      var sw = document.createElement('span');
+      sw.className = 'legend-swatch';
+      sw.style.background = it.color;
+      item.appendChild(sw);
+      item.appendChild(document.createTextNode(it.label));
+      wrap.appendChild(item);
+    });
+    return wrap;
+  }
+
+  function createTooltip(defaultText) {
+    var tip = document.createElement('div');
+    tip.className = 'chart-tooltip';
+    tip.textContent = defaultText || 'Balken oder Punkt berühren für Details';
+    return tip;
+  }
+
+  function drawGridAndYAxis(svg, pad, plotW, plotH, ticks, yMax, unitSuffix) {
+    var g = svgEl('g');
+    ticks.forEach(function (val) {
+      var y = pad.top + plotH - (val / yMax) * plotH;
+      g.appendChild(svgEl('line', {
+        x1: pad.left,
+        y1: y,
+        x2: pad.left + plotW,
+        y2: y,
+        stroke: 'var(--border)',
+        'stroke-width': val === 0 ? '1.5' : '1',
+        'stroke-dasharray': val === 0 ? null : '3 3'
+      }));
+      g.appendChild(svgEl('text', {
+        x: pad.left - 8,
+        y: y + 4,
+        'text-anchor': 'end',
+        fill: 'var(--text-soft)',
+        'font-size': '11'
+      }, fmtNum(val, val < 10 && val % 1 !== 0 ? 1 : 0) + (unitSuffix || '')));
+    });
+    svg.appendChild(g);
+  }
+
+  function shouldShowXLabel(idx, n, labelStep) {
+    if (idx === n - 1) return true;
+    if (idx % labelStep !== 0) return false;
+    var minGap = labelStep <= 1 ? 1 : Math.ceil(labelStep * 0.7);
+    return (n - 1 - idx) >= minGap;
+  }
+
+  function renderEmpty(container, msg) {
+    container.innerHTML = '';
+    var p = document.createElement('div');
+    p.className = 'preview-empty';
+    p.textContent = msg;
+    container.appendChild(p);
+  }
+
+  function renderStackedBars(container, rows, opts) {
+    container.innerHTML = '';
+    if (!rows || !rows.length) {
+      renderEmpty(container, opts.emptyText || 'Keine Daten vorhanden.');
+      return;
+    }
+
+    var W = 560;
+    var H = 250;
+    var pad = { top: 14, right: 12, bottom: 42, left: 46 };
+    var plotW = W - pad.left - pad.right;
+    var plotH = H - pad.top - pad.bottom;
+
+    var maxSum = 0;
+    rows.forEach(function (r) {
+      var s = (r.self || 0) + (r.imp || 0) + (r.exp || 0);
+      if (s > maxSum) maxSum = s;
+    });
+
+    var ticks = niceTicks(maxSum, 4);
+    var yMax = ticks[ticks.length - 1] || 1;
+
+    var svg = svgEl('svg', {
+      viewBox: '0 0 ' + W + ' ' + H,
+      class: 'chart-svg',
+      role: 'img',
+      'aria-label': opts.ariaLabel || 'Diagramm'
+    });
+
+    drawGridAndYAxis(svg, pad, plotW, plotH, ticks, yMax, '');
+
+    var tip = createTooltip(opts.defaultTip);
+    var n = rows.length;
+    var slotW = plotW / n;
+    var barW = Math.max(8, Math.min(38, slotW * 0.66));
+    var labelStep = n > 14 ? Math.ceil(n / 10) : n > 8 ? 2 : 1;
+
+    var barsGroup = svgEl('g');
+    rows.forEach(function (r, idx) {
+      var cx = pad.left + idx * slotW + slotW / 2;
+      var x = cx - barW / 2;
+      var curY = pad.top + plotH;
+
+      var segments = [
+        { val: r.self || 0, color: 'var(--self)' },
+        { val: r.imp || 0, color: 'var(--import)' },
+        { val: r.exp || 0, color: 'var(--export)' }
+      ];
+
+      segments.forEach(function (seg) {
+        if (seg.val <= 0) return;
+        var h = (seg.val / yMax) * plotH;
+        curY -= h;
+        barsGroup.appendChild(svgEl('rect', {
+          x: x,
+          y: curY,
+          width: barW,
+          height: Math.max(1.5, h),
+          fill: seg.color,
+          rx: 1.5
+        }));
+      });
+
+      if (r.solarUnknown) {
+        barsGroup.appendChild(svgEl('text', {
+          x: cx,
+          y: Math.max(pad.top + 10, curY - 4),
+          'text-anchor': 'middle',
+          fill: 'var(--solar-text)',
+          'font-size': '10',
+          'font-weight': '700'
+        }, '?'));
+      }
+
+      if (shouldShowXLabel(idx, n, labelStep)) {
+        barsGroup.appendChild(svgEl('text', {
+          x: cx,
+          y: pad.top + plotH + 16,
+          'text-anchor': 'middle',
+          fill: 'var(--text-soft)',
+          'font-size': '10.5'
+        }, r.label));
+      }
+
+      var hit = svgEl('rect', {
+        x: pad.left + idx * slotW,
+        y: pad.top,
+        width: slotW,
+        height: plotH + 24,
+        fill: 'transparent',
+        style: 'cursor:pointer'
+      });
+      var showTip = function () {
+        tip.innerHTML = r.tipHtml;
+      };
+      hit.addEventListener('mouseenter', showTip);
+      hit.addEventListener('click', showTip);
+      barsGroup.appendChild(hit);
+    });
+
+    svg.appendChild(barsGroup);
+    container.appendChild(svg);
+    container.appendChild(createLegend([
+      { label: 'Eigenverbrauch', color: 'var(--self)' },
+      { label: 'Netzbezug', color: 'var(--import)' },
+      { label: 'Einspeisung', color: 'var(--export)' }
+    ]));
+    container.appendChild(tip);
+  }
+
+  function renderIntervalStackedChart(container, intervals) {
+    var rows = (intervals || []).map(function (iv) {
+      var p = iv.perDay || {};
+      var self = p.selfConsumption || 0;
+      var imp = p.gridImport || 0;
+      var exp = p.gridExport || 0;
+      var solarUnknown = iv.solar === null || iv.solar === undefined;
+      var tipHtml = '<strong>' + fmtShortDate(iv.from) + ' → ' + fmtShortDate(iv.to) + '</strong> (' + fmtNum(iv.days, 0) + ' T): ' +
+        '<span class="val-self">Eigen ' + fmtNum(p.selfConsumption, 2) + '</span> · ' +
+        '<span class="val-import">Netz ' + fmtNum(p.gridImport, 2) + '</span> · ' +
+        '<span class="val-export">Einsp. ' + fmtNum(p.gridExport, 2) + '</span> · ' +
+        '<span class="val-solar">Solar ' + (solarUnknown ? 'unbekannt' : fmtNum(p.solar, 2)) + '</span> kWh/Tag';
+      return {
+        label: fmtShortDate(iv.to),
+        self: self,
+        imp: imp,
+        exp: exp,
+        solarUnknown: solarUnknown,
+        tipHtml: tipHtml
+      };
+    });
+
+    renderStackedBars(container, rows, {
+      ariaLabel: 'kWh pro Tag je Intervall gestapelt',
+      emptyText: 'Mindestens zwei Ablesungen nötig für das Intervall-Diagramm.',
+      defaultTip: 'Ein Intervall berühren, um kWh/Tag-Details zu sehen (? = Solarertrag unbekannt).'
+    });
+  }
+
+  function renderMonthlyChart(container, monthly) {
+    var rows = (monthly || []).map(function (m) {
+      var solarUnknown = m.solar === null || m.solar === undefined;
+      var tipHtml = '<strong>' + m.key + '</strong> (' + fmtNum(m.days, 0) + ' T): ' +
+        '<span class="val-self">Eigen ' + fmtNum(m.selfConsumption, 1) + '</span> · ' +
+        '<span class="val-import">Netz ' + fmtNum(m.gridImport, 1) + '</span> · ' +
+        '<span class="val-export">Einsp. ' + fmtNum(m.gridExport, 1) + '</span> · ' +
+        '<span class="val-solar">Solar ' + (solarUnknown ? '–' : fmtNum(m.solar, 1)) + '</span> kWh' +
+        (m.savings !== null && m.savings !== undefined ? ' · <strong>' + fmtNum(m.savings, 2) + ' €</strong>' : '');
+      return {
+        label: fmtMonthLabel(m.key),
+        self: m.selfConsumption || 0,
+        imp: m.gridImport || 0,
+        exp: m.gridExport || 0,
+        solarUnknown: solarUnknown,
+        tipHtml: tipHtml
+      };
+    });
+
+    renderStackedBars(container, rows, {
+      ariaLabel: 'Monatswerte gestapelt in kWh',
+      emptyText: 'Keine Monatsdaten vorhanden.',
+      defaultTip: 'Einen Monat berühren, um anteilige Monatswerte zu sehen.'
+    });
+  }
+
+  function renderCumulativeSavingsChart(container, intervals) {
+    container.innerHTML = '';
+    if (!intervals || !intervals.length) {
+      renderEmpty(container, 'Noch keine Intervalle für die Ersparnis-Kurve.');
+      return;
+    }
+
+    var points = [];
+    var cum = 0;
+    points.push({
+      label: fmtShortDate(intervals[0].from),
+      date: intervals[0].from,
+      cum: 0,
+      delta: 0,
+      known: true
+    });
+    intervals.forEach(function (iv) {
+      var known = iv.savings !== null && iv.savings !== undefined;
+      if (known) cum += iv.savings;
+      points.push({
+        label: fmtShortDate(iv.to),
+        date: iv.to,
+        cum: cum,
+        delta: known ? iv.savings : null,
+        known: known
+      });
+    });
+
+    var W = 560;
+    var H = 250;
+    var pad = { top: 18, right: 16, bottom: 42, left: 52 };
+    var plotW = W - pad.left - pad.right;
+    var plotH = H - pad.top - pad.bottom;
+
+    var ticks = niceTicks(cum, 4);
+    var yMax = ticks[ticks.length - 1] || 100;
+
+    var svg = svgEl('svg', {
+      viewBox: '0 0 ' + W + ' ' + H,
+      class: 'chart-svg',
+      role: 'img',
+      'aria-label': 'Kumulative Ersparnis in Euro'
+    });
+
+    drawGridAndYAxis(svg, pad, plotW, plotH, ticks, yMax, ' €');
+
+    var n = points.length;
+    var coords = points.map(function (pt, idx) {
+      var x = pad.left + (n === 1 ? plotW / 2 : (idx / (n - 1)) * plotW);
+      var y = pad.top + plotH - (pt.cum / yMax) * plotH;
+      return { x: x, y: y, pt: pt };
+    });
+
+    var linePath = coords.map(function (c, i) {
+      return (i === 0 ? 'M' : 'L') + c.x.toFixed(1) + ' ' + c.y.toFixed(1);
+    }).join(' ');
+
+    var areaPath = linePath +
+      ' L' + coords[coords.length - 1].x.toFixed(1) + ' ' + (pad.top + plotH) +
+      ' L' + coords[0].x.toFixed(1) + ' ' + (pad.top + plotH) + ' Z';
+
+    svg.appendChild(svgEl('path', {
+      d: areaPath,
+      fill: 'var(--export)',
+      opacity: '0.16'
+    }));
+
+    svg.appendChild(svgEl('path', {
+      d: linePath,
+      fill: 'none',
+      stroke: 'var(--export)',
+      'stroke-width': '3',
+      'stroke-linejoin': 'round',
+      'stroke-linecap': 'round'
+    }));
+
+    var tip = createTooltip('Gesamtersparnis: ' + fmtNum(cum, 2) + ' € (Punkt berühren für Details)');
+    var labelStep = n > 12 ? Math.ceil(n / 8) : n > 7 ? 2 : 1;
+
+    coords.forEach(function (c, idx) {
+      if (shouldShowXLabel(idx, n, labelStep)) {
+        svg.appendChild(svgEl('text', {
+          x: c.x,
+          y: pad.top + plotH + 16,
+          'text-anchor': 'middle',
+          fill: 'var(--text-soft)',
+          'font-size': '10.5'
+        }, c.pt.label));
+      }
+
+      svg.appendChild(svgEl('circle', {
+        cx: c.x,
+        cy: c.y,
+        r: c.pt.known ? 4.2 : 3.5,
+        fill: c.pt.known ? 'var(--export)' : 'var(--bg-elevated)',
+        stroke: 'var(--export)',
+        'stroke-width': '2'
+      }));
+
+      var hit = svgEl('circle', {
+        cx: c.x,
+        cy: c.y,
+        r: 14,
+        fill: 'transparent',
+        style: 'cursor:pointer'
+      });
+      var show = function () {
+        if (idx === 0) {
+          tip.innerHTML = '<strong>Start (' + c.pt.label + ')</strong>: 0,00 €';
+        } else {
+          tip.innerHTML = '<strong>Bis ' + c.pt.label + '</strong>: Gesamt <strong>' + fmtNum(c.pt.cum, 2) + ' €</strong>' +
+            (c.pt.delta !== null ? ' (+' + fmtNum(c.pt.delta, 2) + ' € im Intervall)' : ' (Solarertrag unbekannt)');
+        }
+      };
+      hit.addEventListener('mouseenter', show);
+      hit.addEventListener('click', show);
+      svg.appendChild(hit);
+    });
+
+    container.appendChild(svg);
+    container.appendChild(tip);
+  }
+
+  function renderYearlyConsumptionChart(container, yearlyConsumption) {
+    container.innerHTML = '';
+    var list = (yearlyConsumption || []).slice().sort(function (a, b) {
+      return Number(a.year) - Number(b.year);
+    });
+    if (!list.length) {
+      renderEmpty(container, 'Keine Jahresverbrauchsdaten vorhanden.');
+      return;
+    }
+
+    var W = 560;
+    var H = 250;
+    var pad = { top: 20, right: 12, bottom: 42, left: 52 };
+    var plotW = W - pad.left - pad.right;
+    var plotH = H - pad.top - pad.bottom;
+
+    var maxKwh = 0;
+    list.forEach(function (y) {
+      if (Number(y.kwh) > maxKwh) maxKwh = Number(y.kwh);
+    });
+
+    var ticks = niceTicks(maxKwh, 4);
+    var yMax = ticks[ticks.length - 1] || 1000;
+
+    var svg = svgEl('svg', {
+      viewBox: '0 0 ' + W + ' ' + H,
+      class: 'chart-svg',
+      role: 'img',
+      'aria-label': 'Jahresverbrauch Strom in kWh'
+    });
+
+    drawGridAndYAxis(svg, pad, plotW, plotH, ticks, yMax, '');
+
+    var tip = createTooltip('Jahr berühren für genauen Verbrauch in kWh');
+    var n = list.length;
+    var slotW = plotW / n;
+    var barW = Math.max(10, Math.min(34, slotW * 0.65));
+    var labelStep = n > 12 ? 2 : 1;
+
+    list.forEach(function (item, idx) {
+      var val = Number(item.kwh) || 0;
+      var h = (val / yMax) * plotH;
+      var cx = pad.left + idx * slotW + slotW / 2;
+      var x = cx - barW / 2;
+      var y = pad.top + plotH - h;
+      var isSolarEra = Number(item.year) >= 2024;
+      var color = isSolarEra ? 'var(--self)' : 'var(--import-muted)';
+
+      svg.appendChild(svgEl('rect', {
+        x: x,
+        y: y,
+        width: barW,
+        height: Math.max(2, h),
+        fill: color,
+        rx: 3
+      }));
+
+      if (shouldShowXLabel(idx, n, labelStep)) {
+        svg.appendChild(svgEl('text', {
+          x: cx,
+          y: pad.top + plotH + 16,
+          'text-anchor': 'middle',
+          fill: 'var(--text-soft)',
+          'font-size': '10.5'
+        }, String(item.year)));
+      }
+
+      var hit = svgEl('rect', {
+        x: pad.left + idx * slotW,
+        y: pad.top,
+        width: slotW,
+        height: plotH + 24,
+        fill: 'transparent',
+        style: 'cursor:pointer'
+      });
+      var show = function () {
+        tip.innerHTML = '<strong>Jahr ' + item.year + '</strong>: ' + fmtNum(val, 1) + ' kWh' +
+          (isSolarEra ? ' <span class="badge badge-solar">mit Solar</span>' : ' <span class="badge badge-neutral">ohne Solar</span>');
+      };
+      hit.addEventListener('mouseenter', show);
+      hit.addEventListener('click', show);
+      svg.appendChild(hit);
+    });
+
+    container.appendChild(svg);
+    container.appendChild(createLegend([
+      { label: 'Vor Solar (< 2024)', color: 'var(--import-muted)' },
+      { label: 'Mit Solar (ab 2024)', color: 'var(--self)' }
+    ]));
+    container.appendChild(tip);
+  }
+
+  Solar.charts = {
+    renderIntervalStackedChart: renderIntervalStackedChart,
+    renderMonthlyChart: renderMonthlyChart,
+    renderCumulativeSavingsChart: renderCumulativeSavingsChart,
+    renderYearlyConsumptionChart: renderYearlyConsumptionChart
+  };
+})(window);

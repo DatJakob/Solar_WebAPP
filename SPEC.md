@@ -1,0 +1,45 @@
+# Solar-App – gemeinsame Spezifikation
+Layout: app/index.html, app/css/style.css, app/js/{calc.js,store.js,seed-data.js,charts.js,app.js}, app/tests.html, app/icons/*, tools/import_excel.py, README.md.
+Classic <script> tags only, global namespace: window.Solar = { calc, store, charts }. Seed: app/js/seed-data.js sets window.SOLAR_SEED. Runs directly via file://.
+
+## Datenmodell (JSON, version 1)
+{ "version":1,
+  "settings": { "shellyMode":"period"|"cumulative", "tariffs":[{"from":"2024-01-01","pricePerKwh":0.294}], "feedInTariff":0 },
+  "systems": [ {"id":"s1","from":"2024-08-08","name":"800W Solar + 600W Wechselrichter","costEur":null}, ... ],
+  "readings": [ {"id":"r1","datetime":"2025-04-10T12:00","gridImportKwh":1559,"gridExportKwh":64,"shellyKwh":null,"note":""}, ... ],
+  "yearlyConsumption": [ {"year":2013,"kwh":4206}, ... ] }
+datetime = local "YYYY-MM-DDTHH:mm". Seed readings use T12:00.
+Shelly in "period" mode belongs to the LATER reading of the interval (production since previous reading).
+
+## Seed (from Solar_V3.xlsx)
+readings (date, import, export, shelly): 2024-08-08 0/0/null; 2025-04-10 1559/64/null; 2025-06-15 1843/297/448; 2025-07-13 1908/351/182; 2025-08-24 2021/408/219; 2025-10-08 2208/436/168; 2025-11-29 2505/443/61; 2026-03-24 3151/466/146; 2026-04-18 3231/470/111; 2026-05-07 3254/478/113; 2026-06-28 3309/500/340; 2026-12-18 3487/531/null.
+systems (from, name): 2024-08-08 "800W Solar + 600W Wechselrichter"; 2025-04-10 "1600W Solar + 1400W Wechselrichter"; 2025-06-15 "1600W Solar + 800W Wechselrichter + 2kWh Akku"; 2026-03-24 "1600W Solar + 1500W Wechselrichter + 4kWh Akku"; 2026-04-18 "2610W Solar + 1500W Wechselrichter + 4kWh Akku".
+yearlyConsumption: 2013 4206, 2014 3999, 2015 3884, 2016 3947, 2017 3968, 2018 3387, 2019 3163.4, 2020 3035.7, 2021 3382.9, 2022 3780, 2023 2631.1, 2024 2037.4, 2025 2117.2, 2026 1693.
+
+## Berechnung (Solar.calc) – pro Intervall prev→cur (Readings nach datetime sortiert)
+days = fractional days; gridImport = Δimport; gridExport = Δexport;
+solar = period: cur.shellyKwh | cumulative: cur.shelly − prev.shelly (null if unknown);
+selfConsumption = solar − gridExport; selfRate = self/solar; houseConsumption = gridImport + self; autarky = self/houseConsumption;
+savings = self × tariffAt(interval start) + gridExport × feedInTariff; perDay.* = value/days;
+system = system active at interval start. Solar-derived fields null when solar unknown; warnings[] (negative deltas, self<0, >50 kWh/Tag etc.).
+API:
+ computeIntervals(data) -> Interval[] {fromId,toId,from,to,days,systemId,systemName,gridImport,gridExport,solar,selfConsumption,selfRate,houseConsumption,autarky,savings,perDay:{gridImport,gridExport,solar,selfConsumption,houseConsumption,savings},warnings}
+ computeTotals(intervals) -> {days,gridImport,gridExport,solar,selfConsumption,selfRate,houseConsumption,autarky,savings,solarKnownDays}  (solar-derived sums only over solar-known intervals; autarky = self/(gridImport_solarKnown + self))
+ aggregateBySystem(data, intervals) -> [{systemId,name,from,days,solarPerDay,selfRate,autarky,savingsPerDay,savings,...}]
+ aggregateByMonth(intervals) / aggregateByYear(intervals) -> prorated linearly by day share: [{key:"2025-06",days,gridImport,gridExport,solar,selfConsumption,houseConsumption,savings}]
+ validateReading(data, reading) -> {errors[],warnings[]} (meter values must be ≥ neighbours, datetime unique, plausibility)
+ previewInterval(data, draft) -> {interval, warnings}
+ tariffAt(settings, isoDate) -> number; parseNumber(str) -> number|null (accepts "1.234,5", "1234,5", "1234.5")
+ amortization(data, totals) -> {invest, savings, percent} (sum of systems.costEur, null if none)
+
+## Excel-Kontrollwerte (must match)
+Interval →2025-06-15: days 66, import 284, export 233, solar 448, self 215, selfRate 0.4799, savings 63.21.
+Interval →2026-06-28: days 52, import 55, export 22, solar 340, self 318, savings 93.49.
+Totals up to 2026-06-28 (last interval 2026-06-28→2026-12-18 has solar null): gridImport 3309 (all intervals up to 06-28; with last interval 3487), gridExport 500, solar 1788, self 1352, selfRate 0.7562, savings 397.49.
+(Excel column "Einspeisung pro Tag" had a #NAME? bug – app fixes it.)
+
+## Storage (Solar.store)
+loadData(): localStorage "solar-data-v1" → else SOLAR_SEED. saveData(data) writes localStorage. storageMode() -> "local". exportJson(data) (download), importJson(file) -> validated data, exportCsv(intervals).
+
+## UI (German, mobile-first, light/dark)
+Tabs: "Erfassen" (default; datetime default=now, 3 large inputmode=decimal fields, last reading shown as hint, live preview of the new interval incl. warnings, Speichern), "Übersicht" (KPI cards: Ersparnis gesamt €, Eigenverbrauchsquote, Autarkie, Solarertrag, Ø Verbrauch/Tag, seit letzter Ablesung; charts: kWh/Tag per interval stacked Netzbezug/Eigenverbrauch/Einspeisung, monthly prorated chart, cumulative savings line, yearly consumption bars, Anlagen-Phasen comparison table, Amortisation progress), "Verlauf" (readings + computed intervals table, edit/delete), "Einstellungen" (Tarife, Einspeisevergütung, Shelly-Modus, Anlagen-Phasen add/edit incl. Kosten, Jahresverbrauch table, Export JSON/CSV, Import JSON, Reset auf Seed, storage mode indicator).

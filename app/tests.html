@@ -1,0 +1,369 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Solar-App – Tests</title>
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml" />
+  <style>
+    body {
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      max-width: 960px;
+      margin: 24px auto;
+      padding: 0 16px;
+      background: #0f172a;
+      color: #e2e8f0;
+    }
+    h1 { font-size: 1.5rem; margin-bottom: 12px; }
+    .summary {
+      padding: 14px 18px;
+      border-radius: 10px;
+      font-weight: 700;
+      font-size: 1.1rem;
+      margin-bottom: 18px;
+    }
+    .summary.pass { background: #14532d; color: #bbf7d0; border: 1px solid #22c55e; }
+    .summary.fail { background: #7f1d1d; color: #fecaca; border: 1px solid #ef4444; }
+    table { width: 100%; border-collapse: collapse; background: #1e293b; border-radius: 10px; overflow: hidden; }
+    th, td { padding: 10px 12px; text-align: left; border-bottom: 1px solid #334155; font-size: 0.92rem; }
+    th { background: #0f172a; color: #94a3b8; }
+    .badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      font-weight: 700;
+    }
+    .badge.pass { background: #16a34a; color: #fff; }
+    .badge.fail { background: #dc2626; color: #fff; }
+    .detail { color: #cbd5e1; font-family: ui-monospace, Consolas, monospace; font-size: 0.84rem; }
+  </style>
+</head>
+<body>
+  <h1>Solar-App Rechenkern – Automatisierte Tests</h1>
+  <div id="summary" class="summary" data-status="running">Tests laufen…</div>
+  <table>
+    <thead>
+      <tr>
+        <th style="width: 80px;">Status</th>
+        <th>Testfall</th>
+        <th>Details</th>
+      </tr>
+    </thead>
+    <tbody id="results"></tbody>
+  </table>
+
+  <script src="js/seed-data.js"></script>
+  <script src="js/calc.js"></script>
+  <script>
+    (function () {
+      'use strict';
+
+      var calc = window.Solar && window.Solar.calc;
+      var seed = window.SOLAR_SEED;
+      var tests = [];
+
+      function test(name, fn) {
+        try {
+          fn();
+          tests.push({ name: name, pass: true, detail: 'OK' });
+        } catch (err) {
+          tests.push({ name: name, pass: false, detail: err && err.message ? err.message : String(err) });
+        }
+      }
+
+      function assert(cond, msg) {
+        if (!cond) throw new Error(msg || 'Assertion failed');
+      }
+
+      function assertEqual(actual, expected, label) {
+        if (actual !== expected) {
+          throw new Error((label || 'Wert') + ': erwartet ' + JSON.stringify(expected) + ', erhalten ' + JSON.stringify(actual));
+        }
+      }
+
+      function assertClose(actual, expected, tol, label) {
+        if (typeof actual !== 'number' || !Number.isFinite(actual) || Math.abs(actual - expected) > tol) {
+          throw new Error((label || 'Wert') + ': erwartet ~' + expected + ' (±' + tol + '), erhalten ' + actual);
+        }
+      }
+
+      function clone(obj) {
+        return JSON.parse(JSON.stringify(obj));
+      }
+
+      test('Seed-Daten und Solar.calc geladen', function () {
+        assert(seed && Array.isArray(seed.readings), 'SOLAR_SEED.readings fehlt');
+        assertEqual(seed.readings.length, 12, 'Anzahl Readings');
+        assertEqual(seed.systems.length, 5, 'Anzahl Systeme');
+        assertEqual(seed.yearlyConsumption.length, 14, 'Anzahl Jahresverbrauch');
+        assert(calc && typeof calc.computeIntervals === 'function', 'Solar.calc API fehlt');
+      });
+
+      var intervals = calc.computeIntervals(seed);
+
+      test('Excel-Kontrollwerte: alle 11 Intervalle exakt', function () {
+        assertEqual(intervals.length, 11, 'Anzahl Intervalle');
+
+        var expected = [
+          { days: 245, imp: 1559, exp: 64, solar: null, self: null, sav: null },
+          { days: 66, imp: 284, exp: 233, solar: 448, self: 215, sav: 63.21 },
+          { days: 28, imp: 65, exp: 54, solar: 182, self: 128, sav: 37.632 },
+          { days: 42, imp: 113, exp: 57, solar: 219, self: 162, sav: 47.628 },
+          { days: 45, imp: 187, exp: 28, solar: 168, self: 140, sav: 41.16 },
+          { days: 52, imp: 297, exp: 7, solar: 61, self: 54, sav: 15.876 },
+          { days: 115, imp: 646, exp: 23, solar: 146, self: 123, sav: 36.162 },
+          { days: 25, imp: 80, exp: 4, solar: 111, self: 107, sav: 31.458 },
+          { days: 19, imp: 23, exp: 8, solar: 113, self: 105, sav: 30.87 },
+          { days: 52, imp: 55, exp: 22, solar: 340, self: 318, sav: 93.492 },
+          { days: 173, imp: 178, exp: 31, solar: null, self: null, sav: null }
+        ];
+
+        for (var i = 0; i < expected.length; i++) {
+          var iv = intervals[i];
+          var ex = expected[i];
+          assertEqual(iv.days, ex.days, 'I' + i + ' days');
+          assertEqual(iv.gridImport, ex.imp, 'I' + i + ' gridImport');
+          assertEqual(iv.gridExport, ex.exp, 'I' + i + ' gridExport');
+          assertEqual(iv.solar, ex.solar, 'I' + i + ' solar');
+          assertEqual(iv.selfConsumption, ex.self, 'I' + i + ' selfConsumption');
+          if (ex.sav === null) {
+            assertEqual(iv.savings, null, 'I' + i + ' savings');
+          } else {
+            assertClose(iv.savings, ex.sav, 0.005, 'I' + i + ' savings');
+          }
+          assertClose(iv.perDay.gridExport, ex.exp / ex.days, 1e-6, 'I' + i + ' perDay.gridExport (kein #NAME?)');
+        }
+      });
+
+      test('SPEC Kontrollwert Intervall -> 2025-06-15', function () {
+        var iv = intervals[1];
+        assertEqual(iv.to.slice(0, 10), '2025-06-15', 'Datum');
+        assertEqual(iv.days, 66, 'days');
+        assertEqual(iv.gridImport, 284, 'gridImport');
+        assertEqual(iv.gridExport, 233, 'gridExport');
+        assertEqual(iv.solar, 448, 'solar');
+        assertEqual(iv.selfConsumption, 215, 'selfConsumption');
+        assertClose(iv.selfRate, 0.4799, 0.0001, 'selfRate');
+        assertClose(iv.savings, 63.21, 0.01, 'savings');
+      });
+
+      test('SPEC Kontrollwert Intervall -> 2026-06-28', function () {
+        var iv = intervals[9];
+        assertEqual(iv.to.slice(0, 10), '2026-06-28', 'Datum');
+        assertEqual(iv.days, 52, 'days');
+        assertEqual(iv.gridImport, 55, 'gridImport');
+        assertEqual(iv.gridExport, 22, 'gridExport');
+        assertEqual(iv.solar, 340, 'solar');
+        assertEqual(iv.selfConsumption, 318, 'selfConsumption');
+        assertClose(iv.savings, 93.49, 0.01, 'savings');
+      });
+
+      test('SPEC Kontrollwert Totals bis 2026-06-28 und Gesamt', function () {
+        var upToJune = calc.computeTotals(intervals.slice(0, 10));
+        assertEqual(upToJune.days, 689, 'days bis 06-28');
+        assertEqual(upToJune.gridImport, 3309, 'gridImport bis 06-28');
+        assertEqual(upToJune.gridExport, 500, 'gridExport bis 06-28');
+        assertEqual(upToJune.solar, 1788, 'solar');
+        assertEqual(upToJune.selfConsumption, 1352, 'selfConsumption');
+        assertClose(upToJune.selfRate, 0.7562, 0.0001, 'selfRate');
+        assertClose(upToJune.savings, 397.49, 0.01, 'savings');
+        assertEqual(upToJune.solarKnownDays, 444, 'solarKnownDays');
+
+        var allTotals = calc.computeTotals(intervals);
+        assertEqual(allTotals.days, 862, 'days gesamt');
+        assertEqual(allTotals.gridImport, 3487, 'gridImport gesamt');
+        assertEqual(allTotals.gridExport, 531, 'gridExport gesamt');
+        assertEqual(allTotals.solar, 1788, 'solar gesamt');
+        assertEqual(allTotals.selfConsumption, 1352, 'selfConsumption gesamt');
+        assertClose(allTotals.savings, 397.49, 0.01, 'savings gesamt');
+      });
+
+      test('aggregateBySystem & tariffAt mit Tarifwechsel', function () {
+        var bySys = calc.aggregateBySystem(seed, intervals);
+        assertEqual(bySys.length, 5, '5 Anlagen-Phasen');
+        assertEqual(bySys[0].days, 245, 's1 Tage');
+        assertEqual(bySys[0].solar, null, 's1 Solar unbekannt');
+        assertEqual(bySys[2].days, 282, 's3 Tage (28+42+45+52+115)');
+        assertEqual(bySys[2].solar, 776, 's3 Solar');
+
+        var customSettings = {
+          shellyMode: 'period',
+          tariffs: [
+            { from: '2024-01-01', pricePerKwh: 0.294 },
+            { from: '2026-01-01', pricePerKwh: 0.35 }
+          ],
+          feedInTariff: 0.08
+        };
+        assertClose(calc.tariffAt(customSettings, '2025-12-31'), 0.294, 1e-9, 'Tarif 2025');
+        assertClose(calc.tariffAt(customSettings, '2026-01-01T00:00'), 0.35, 1e-9, 'Tarif 2026');
+      });
+
+      test('aggregateByMonth & aggregateByYear lineare Proration', function () {
+        var totals = calc.computeTotals(intervals);
+        var months = calc.aggregateByMonth(intervals);
+        var years = calc.aggregateByYear(intervals);
+
+        assert(months.length > 12, 'Monate vorhanden');
+        assertEqual(years.length, 3, 'Jahre 2024, 2025, 2026');
+
+        var mDays = months.reduce(function (s, m) { return s + m.days; }, 0);
+        var mImp = months.reduce(function (s, m) { return s + m.gridImport; }, 0);
+        var mExp = months.reduce(function (s, m) { return s + m.gridExport; }, 0);
+        var mSol = months.reduce(function (s, m) { return s + (m.solar || 0); }, 0);
+        var mSav = months.reduce(function (s, m) { return s + (m.savings || 0); }, 0);
+
+        assertClose(mDays, totals.days, 1e-6, 'Monatssumme Tage');
+        assertClose(mImp, totals.gridImport, 1e-6, 'Monatssumme Bezug');
+        assertClose(mExp, totals.gridExport, 1e-6, 'Monatssumme Einspeisung');
+        assertClose(mSol, totals.solar, 1e-6, 'Monatssumme Solar');
+        assertClose(mSav, totals.savings, 1e-6, 'Monatssumme Ersparnis');
+
+        var ySol = years.reduce(function (s, y) { return s + (y.solar || 0); }, 0);
+        assertClose(ySol, totals.solar, 1e-6, 'Jahressumme Solar');
+      });
+
+      test('Shelly-Modus cumulative', function () {
+        var cumData = {
+          version: 1,
+          settings: {
+            shellyMode: 'cumulative',
+            tariffs: [{ from: '2024-01-01', pricePerKwh: 0.30 }],
+            feedInTariff: 0.05
+          },
+          systems: [{ id: 's1', from: '2026-01-01', name: 'Test', costEur: null }],
+          readings: [
+            { id: 'c1', datetime: '2026-01-01T12:00', gridImportKwh: 100, gridExportKwh: 10, shellyKwh: 1000 },
+            { id: 'c2', datetime: '2026-01-11T12:00', gridImportKwh: 150, gridExportKwh: 30, shellyKwh: 1120 },
+            { id: 'c3', datetime: '2026-01-21T12:00', gridImportKwh: 200, gridExportKwh: 40, shellyKwh: null }
+          ]
+        };
+        var ivs = calc.computeIntervals(cumData);
+        assertEqual(ivs.length, 2, '2 Intervalle');
+        assertEqual(ivs[0].solar, 120, 'Delta Shelly 1120 - 1000');
+        assertEqual(ivs[0].selfConsumption, 100, 'Eigenverbrauch 120 - 20');
+        assertClose(ivs[0].savings, 100 * 0.30 + 20 * 0.05, 1e-9, 'Ersparnis inkl. Einspeisevergütung');
+        assertEqual(ivs[1].solar, null, 'Fehlender Shelly -> solar null');
+
+        var badCum = calc.validateReading(cumData, {
+          datetime: '2026-01-15T12:00',
+          gridImportKwh: 160,
+          gridExportKwh: 32,
+          shellyKwh: 1100
+        });
+        assert(badCum.errors.length > 0, 'Rückläufiger kumulativer Shelly-Wert muss Fehler liefern');
+      });
+
+      test('parseNumber Formate', function () {
+        assertEqual(calc.parseNumber('1.234,5'), 1234.5, '1.234,5');
+        assertEqual(calc.parseNumber('1234,5'), 1234.5, '1234,5');
+        assertEqual(calc.parseNumber('1234.5'), 1234.5, '1234.5');
+        assertEqual(calc.parseNumber('1,234.56'), 1234.56, '1,234.56');
+        assertEqual(calc.parseNumber(' 0 '), 0, '0');
+        assertEqual(calc.parseNumber(''), null, 'leer');
+        assertEqual(calc.parseNumber('abc'), null, 'ungültig');
+        assertEqual(calc.parseNumber(null), null, 'null');
+      });
+
+      test('validateReading & previewInterval Edge Cases', function () {
+        var validRes = calc.validateReading(seed, {
+          datetime: '2026-12-20T14:30',
+          gridImportKwh: 3495,
+          gridExportKwh: 532,
+          shellyKwh: 4
+        });
+        assertEqual(validRes.errors.length, 0, 'Gültige neue Ablesung');
+
+        var dupRes = calc.validateReading(seed, {
+          datetime: '2026-12-18T12:00',
+          gridImportKwh: 3487,
+          gridExportKwh: 531,
+          shellyKwh: null
+        });
+        assert(dupRes.errors.length > 0, 'Doppeltes Datum');
+
+        var decRes = calc.validateReading(seed, {
+          datetime: '2026-12-20T14:30',
+          gridImportKwh: 3400,
+          gridExportKwh: 532,
+          shellyKwh: 4
+        });
+        assert(decRes.errors.length > 0, 'Rückläufiger Zählerstand');
+
+        var betweenBad = calc.validateReading(seed, {
+          datetime: '2026-06-01T12:00',
+          gridImportKwh: 3400,
+          gridExportKwh: 485,
+          shellyKwh: 100
+        });
+        assert(betweenBad.errors.length > 0, 'Zählerstand größer als Nachfolger');
+
+        var editSelf = calc.validateReading(seed, {
+          id: 'r12',
+          datetime: '2026-12-18T12:00',
+          gridImportKwh: 3487,
+          gridExportKwh: 531,
+          shellyKwh: 50
+        });
+        assertEqual(editSelf.errors.length, 0, 'Bearbeiten eigener Ablesung');
+
+        var negSelfWarn = calc.previewInterval(seed, {
+          datetime: '2026-12-20T12:00',
+          gridImportKwh: 3490,
+          gridExportKwh: 540,
+          shellyKwh: 2
+        });
+        assertEqual(negSelfWarn.errors.length, 0, 'Warnung ist kein Fehler');
+        assert(negSelfWarn.warnings.length > 0, 'Warnung bei negativem Eigenverbrauch');
+        assert(negSelfWarn.interval && negSelfWarn.interval.selfConsumption === -7, 'Vorschau-Intervall berechnet');
+      });
+
+      test('amortization Berechnung', function () {
+        var totals = calc.computeTotals(intervals);
+        var noCost = calc.amortization(seed, totals);
+        assertEqual(noCost.invest, null, 'Ohne Kosten: invest=null');
+        assertEqual(noCost.percent, null, 'Ohne Kosten: percent=null');
+
+        var withCost = clone(seed);
+        withCost.systems[0].costEur = 500;
+        withCost.systems[1].costEur = 1000;
+        var res = calc.amortization(withCost, totals);
+        assertEqual(res.invest, 1500, 'Invest-Summe 1500');
+        assertClose(res.percent, (397.488 / 1500) * 100, 0.01, 'Amortisations-Prozent');
+      });
+
+      var passed = tests.filter(function (t) { return t.pass; }).length;
+      var failed = tests.length - passed;
+      var summary = document.getElementById('summary');
+      summary.className = 'summary ' + (failed === 0 ? 'pass' : 'fail');
+      summary.setAttribute('data-status', failed === 0 ? 'pass' : 'fail');
+      summary.textContent = failed === 0
+        ? 'PASS: Alle ' + tests.length + ' Tests bestanden!'
+        : 'FAIL: ' + failed + ' von ' + tests.length + ' Tests fehlgeschlagen.';
+      document.title = (failed === 0 ? 'PASS' : 'FAIL') + ' – Solar-App Tests';
+
+      var tbody = document.getElementById('results');
+      tests.forEach(function (t) {
+        var tr = document.createElement('tr');
+        var tdStatus = document.createElement('td');
+        var badge = document.createElement('span');
+        badge.className = 'badge ' + (t.pass ? 'pass' : 'fail');
+        badge.textContent = t.pass ? 'PASS' : 'FAIL';
+        tdStatus.appendChild(badge);
+
+        var tdName = document.createElement('td');
+        tdName.textContent = t.name;
+
+        var tdDetail = document.createElement('td');
+        tdDetail.className = 'detail';
+        tdDetail.textContent = t.detail;
+
+        tr.appendChild(tdStatus);
+        tr.appendChild(tdName);
+        tr.appendChild(tdDetail);
+        tbody.appendChild(tr);
+      });
+    })();
+  </script>
+</body>
+</html>
