@@ -569,7 +569,7 @@
     var el = $('amortization-card');
     if (!el) return;
     var a = state.amort;
-    if (!a || !a.invest || a.invest <= 0) {
+    if (!a || a.invest === null || a.invest === undefined) {
       el.innerHTML =
         '<div class="amort-header">' +
           '<div><h3 style="margin:0;font-size:1.05rem;">Amortisation</h3><p class="muted">Hinterlege die Anschaffungskosten deiner Anlagen-Phasen, um den Fortschritt zu sehen.</p></div>' +
@@ -577,6 +577,17 @@
         '</div>';
       var btn = $('btn-goto-costs');
       if (btn) btn.addEventListener('click', function () { switchTab('einstellungen'); });
+      return;
+    }
+
+    if (a.invest <= 0) {
+      el.innerHTML =
+        '<div class="amort-header">' +
+          '<div><h3 style="margin:0;font-size:1.05rem;">Amortisation (100,0 %)</h3>' +
+          '<p class="muted">Netto-Investition ≤ 0 € (' + fmtEur(a.invest) + ') · Ersparnis: ' + fmtEur(a.savings) + '</p></div>' +
+          '<strong>Amortisiert!</strong>' +
+        '</div>' +
+        '<div class="progress-track"><div class="progress-fill" style="width:100%"></div></div>';
       return;
     }
 
@@ -1049,7 +1060,8 @@
       if (Array.isArray(s.costItems) && s.costItems.length > 0) {
         itemsHtml = '<div class="cost-items-chips">' +
           s.costItems.map(function (item) {
-            return '<span class="cost-chip">' + escapeHtml(item.label) + ': ' + fmtEur(item.amountEur) + '</span>';
+            var isCredit = Number(item.amountEur) < 0;
+            return '<span class="cost-chip' + (isCredit ? ' cost-chip-credit' : '') + '">' + escapeHtml(item.label) + ': ' + fmtEur(item.amountEur) + '</span>';
           }).join('') +
         '</div>';
       }
@@ -1113,7 +1125,7 @@
         '<label class="field"><span class="field-label">Bezeichnung</span>' +
           '<input id="sys-name" type="text" value="' + escapeHtml(existing ? existing.name : '') + '" placeholder="z. B. 2610W Solar + 4kWh Akku" required></label>' +
         '<div class="field">' +
-          '<span class="field-label">Kostenpunkte (€, optional)</span>' +
+          '<span class="field-label">Kostenpunkte (€, optional – auch negativ z. B. für Förderung)</span>' +
           '<div id="cost-items-editor" class="cost-items-editor"></div>' +
           '<div class="cost-items-footer">' +
             '<button type="button" id="btn-add-cost-item" class="btn btn-secondary btn-sm">+ Kostenpunkt hinzufügen</button>' +
@@ -1139,7 +1151,7 @@
         var raw = (row.querySelector('.cost-item-amount').value || '').trim();
         if (raw === '') return;
         var val = Solar.calc.parseNumber(raw);
-        if (val !== null && val >= 0) {
+        if (val !== null) {
           hasAny = true;
           sum += val;
         }
@@ -1152,8 +1164,8 @@
       row.className = 'cost-item-row';
       row.setAttribute('data-cost-id', (item && item.id) || ('ci-' + Date.now() + '-' + Math.floor(Math.random() * 1000)));
       row.innerHTML =
-        '<input type="text" class="cost-item-label" placeholder="z. B. Solarpanel, Kabel, Halterung" value="' + escapeHtml(item ? item.label : '') + '">' +
-        '<input type="text" inputmode="decimal" class="cost-item-amount" placeholder="0,00" value="' + escapeHtml(item ? item.amountEur : '') + '">' +
+        '<input type="text" class="cost-item-label" placeholder="z. B. Solarpanel, Kabel, Förderung" value="' + escapeHtml(item ? item.label : '') + '">' +
+        '<input type="text" inputmode="decimal" class="cost-item-amount" placeholder="±0,00" value="' + escapeHtml(item ? item.amountEur : '') + '">' +
         '<button type="button" class="icon-btn cost-item-del" title="Kostenpunkt entfernen" aria-label="Kostenpunkt entfernen">✕</button>';
 
       row.querySelector('.cost-item-amount').addEventListener('input', updateLiveCostTotal);
@@ -1200,8 +1212,8 @@
           return;
         }
         var amt = Solar.calc.parseNumber(rawAmt);
-        if (rawAmt === '' || amt === null || amt < 0) {
-          itemError = 'Bitte für „' + label + '“ einen gültigen Betrag (>= 0) eingeben.';
+        if (rawAmt === '' || amt === null) {
+          itemError = 'Bitte für „' + label + '“ einen gültigen Betrag eingeben (z. B. 350 oder -200 für Förderung).';
           return;
         }
         costItems.push({

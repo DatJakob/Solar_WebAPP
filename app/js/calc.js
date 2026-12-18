@@ -698,7 +698,9 @@
       };
     }
 
-    var percent = investSum > 0 && savings !== null ? (savings / investSum) * 100 : null;
+    var percent = savings === null
+      ? null
+      : (investSum > 0 ? (savings / investSum) * 100 : 100);
     return {
       invest: investSum,
       savings: savings,

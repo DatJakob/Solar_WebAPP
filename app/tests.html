@@ -334,13 +334,24 @@
         var withItems = clone(seed);
         withItems.systems[0].costItems = [
           { id: 'c1', label: 'Solarpanel', amountEur: 350 },
-          { id: 'c2', label: 'Kabel', amountEur: 45 }
+          { id: 'c2', label: 'Kabel', amountEur: 45 },
+          { id: 'c3', label: 'Förderung', amountEur: -100 }
         ];
         withItems.systems[1].costEur = 105;
-        assertEqual(calc.systemTotalCost(withItems.systems[0]), 395, 'systemTotalCost aus costItems');
+        assertEqual(calc.systemTotalCost(withItems.systems[0]), 295, 'systemTotalCost mit Förderung (-100)');
         assertEqual(calc.systemTotalCost(withItems.systems[1]), 105, 'systemTotalCost Fallback costEur');
+        assertEqual(calc.parseNumber('-100,50'), -100.5, 'parseNumber negativ');
         var resItems = calc.amortization(withItems, totals);
-        assertEqual(resItems.invest, 500, 'Invest-Summe aus costItems + costEur');
+        assertEqual(resItems.invest, 400, 'Invest-Summe 400 nach Abzug Förderung');
+
+        var zeroNet = clone(seed);
+        zeroNet.systems[0].costItems = [
+          { id: 'c1', label: 'Panel', amountEur: 200 },
+          { id: 'c2', label: 'Förderung', amountEur: -250 }
+        ];
+        var resZero = calc.amortization(zeroNet, totals);
+        assertEqual(resZero.invest, -50, 'Netto-Invest -50');
+        assertEqual(resZero.percent, 100, 'Netto-Invest <= 0 ergibt 100% amortisiert');
       });
 
       test('Reines Datum YYYY-MM-DD ohne Uhrzeit', function () {

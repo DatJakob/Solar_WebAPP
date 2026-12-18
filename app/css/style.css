@@ -821,6 +821,12 @@ table.data-table {
   padding: 2px 7px;
 }
 
+.cost-chip-credit {
+  color: var(--export);
+  background: rgba(16, 185, 129, 0.1);
+  border-color: rgba(16, 185, 129, 0.3);
+}
+
 .cost-items-editor {
   display: flex;
   flex-direction: column;

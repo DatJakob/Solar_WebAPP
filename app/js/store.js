@@ -62,7 +62,7 @@
               var amount = item.amountEur === null || item.amountEur === undefined || item.amountEur === ''
                 ? null
                 : Number(item.amountEur);
-              if (amount === null || !Number.isFinite(amount) || amount < 0) return null;
+              if (amount === null || !Number.isFinite(amount)) return null;
               return {
                 id: String(item.id || ('ci-' + (idx + 1) + '-' + (itemIdx + 1))),
                 label: String(item.label || 'Kostenpunkt'),
