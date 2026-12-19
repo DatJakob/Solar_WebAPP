@@ -343,7 +343,7 @@
 
     var W = 560;
     var H = 250;
-    var pad = { top: 18, right: 16, bottom: 42, left: 56 };
+    var pad = { top: 18, right: 28, bottom: 42, left: 56 };
     var plotW = W - pad.left - pad.right;
     var plotH = H - pad.top - pad.bottom;
 

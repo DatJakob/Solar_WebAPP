@@ -4,28 +4,26 @@ Eine kompakte, mobilfreundliche Web-App zur Erfassung und Auswertung von Stromz�
 
 ## Funktionen
 
-- **Schnelle Erfassung (`Erfassen`)**: Aktuelles Ablesedatum vorbelegt (ohne Uhrzeit), direkte Anzeige des gültigen Zeitraums seit der letzten Ablesung, große Eingabefelder (kompatibel mit Punkt und Komma) sowie Live-Vorschau des neuen Intervalls inkl. Plausibilitäts-Warnungen.
-- **Übersicht & Diagramme (`Übersicht`)**: Kennzahlen-Karten (Ersparnis gesamt, Eigenverbrauchsquote, Autarkie, Solarertrag, Ø Verbrauch/Tag, Tage seit letzter Ablesung), Amortisationsfortschritt, interaktive SVG-Diagramme (kWh/Tag pro Intervall, Monatswerte, kumulierte Ersparnis, historischer Jahresverbrauch) sowie ein Vergleich der Anlagen-Phasen.
-- **Verlauf (`Verlauf`)**: Chronologische Tabellen der Ablesungen und berechneten Intervalle mit Bearbeiten- und Löschen-Funktion.
-- **Einstellungen (`Einstellungen`)**: Stromtarife mit Gültigkeitsdatum, Einspeisevergütung, Umschaltung zwischen Shelly-Modus (`period` = Ertrag seit letzter Ablesung, `cumulative` = fortlaufender Zählerstand), Anlagen-Phasen inkl. einzelner Kostenpunkte (z. B. Solarpanel, Kabel), historischer Jahresverbrauch, JSON-Export/Import, CSV-Export und Zurücksetzen auf den Seed-Stand.
+- **Übersicht & Diagramme (`Übersicht`, Startseite)**: Kennzahlen-Karten (Ersparnis gesamt, Eigenverbrauchsquote, Autarkie, Solarertrag, Ø Verbrauch/Tag, Tage seit letzter Ablesung), Amortisationsfortschritt, interaktive SVG-Diagramme (kWh/Tag pro Intervall, Monatswerte, kumulierte Ersparnis, historischer Jahresverbrauch) sowie ein Vergleich der Anlagen-Phasen.
+- **Verlauf & Bearbeitung (`Verlauf`)**: Alles zum Eintragen und Pflegen an einem Ort – **Erfassen** (Ablesedatum ohne Uhrzeit, gültiger Zeitraum seit der letzten Ablesung, 3 Eingabefelder, Live-Vorschau), **Ablesungen & Intervalle** (Bearbeiten/Löschen), **Anlagen-Phasen & Kostenpunkte** (inkl. negativer Beträge z. B. für Förderung), **Stromtarife**, **Jahresverbrauch** sowie **Daten & Sicherung** (JSON-Export/Import, CSV-Export, Reset).
 
 ## Schnellstart (ohne Server, direkt am PC)
 
-1. Doppelklick auf `app/index.html` – die App öffnet sich direkt im Browser (`file://`).
-2. Im Tab **Erfassen** das Ablesedatum prüfen sowie die 3 abgelesenen Werte (Zählerstand Bezug, Zählerstand Einspeisung, Shelly-Ertrag) eintragen und speichern.
+1. Doppelklick auf `app/index.html` – die App startet direkt auf der **Übersicht** (`file://`).
+2. Zum Eintragen oder Bearbeiten auf den Tab **Verlauf** wechseln (dort findest du Erfassung, Ablesungen, Anlagen-Phasen/Kosten, Stromtarife, Jahresverbrauch und Datensicherung).
 
 ## Datenspeicherung & Sicherung in Git
 
 - Die App lädt beim ersten Start die Startdaten aus `app/js/seed-data.js` und speichert alle weiteren Änderungen lokal im `localStorage` des Browsers (`solar-data-v1`).
 - **Wichtig:** Verwende immer denselben Browser und lösche keine Website-/Browserdaten, damit deine Einträge erhalten bleiben.
 - **Regelmäßig sichern & mit Git versionieren:**
-  1. In der App unter **Einstellungen → JSON exportieren** eine Sicherungsdatei in diesen Projektordner speichern.
+  1. In der App unter **Verlauf → Daten & Sicherung → JSON exportieren** eine Sicherungsdatei in diesen Projektordner speichern.
   2. Die Sicherung im Terminal mit Git committen:
      ```powershell
      git add -A
      git commit -m "Neue Solar-Ablesung"
      ```
-- Über **Einstellungen → JSON importieren** lässt sich jede gespeicherte JSON-Datei jederzeit wieder einlesen.
+- Über **Verlauf → Daten & Sicherung → JSON importieren** lässt sich jede gespeicherte JSON-Datei jederzeit wieder einlesen.
 
 ## Excel-Daten neu importieren
 

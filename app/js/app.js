@@ -10,7 +10,7 @@
     systemsAgg: [],
     monthlyAgg: [],
     amort: null,
-    activeTab: 'erfassen',
+    activeTab: 'uebersicht',
     verlaufView: 'both',
     toastTimer: null
   };
@@ -219,10 +219,16 @@
 
   function renderActiveTab() {
     if (!state.data) return;
-    if (state.activeTab === 'erfassen') renderErfassen();
-    else if (state.activeTab === 'uebersicht') renderUebersicht();
-    else if (state.activeTab === 'verlauf') renderVerlauf();
-    else if (state.activeTab === 'einstellungen') renderEinstellungen();
+    if (state.activeTab === 'uebersicht') renderUebersicht();
+    else if (state.activeTab === 'verlauf') renderVerlaufPage();
+  }
+
+  function renderVerlaufPage() {
+    renderErfassen();
+    renderVerlauf();
+    renderSystemsList();
+    renderTariffsList();
+    renderYearlyList();
   }
 
   /* ---------- TAB 1: ERFASSEN ---------- */
@@ -287,12 +293,6 @@
   }
 
   function renderErfassen() {
-    var mode = state.data.settings && state.data.settings.shellyMode === 'cumulative' ? 'cumulative' : 'period';
-    var pill = $('shelly-mode-pill');
-    if (pill) {
-      pill.textContent = mode === 'cumulative' ? 'Shelly: Gesamtzähler' : 'Shelly: Zeitraum';
-    }
-
     var dt = ($('input-datetime').value || todayIsoDate()).slice(0, 10);
     var prev = findPreviousReading(dt);
     var periodDays = prev && dt ? daysBetweenDates(prev.datetime, dt) : null;
@@ -330,13 +330,9 @@
     if (hintImp) hintImp.textContent = prev ? 'Vorher: ' + fmtIntOrDec(prev.gridImportKwh) + ' kWh' : 'Erster Zählerstand';
     if (hintExp) hintExp.textContent = prev ? 'Vorher: ' + fmtIntOrDec(prev.gridExportKwh) + ' kWh' : 'Erster Zählerstand';
     if (hintSh) {
-      hintSh.textContent = mode === 'cumulative'
-        ? (prev && prev.shellyKwh !== null && prev.shellyKwh !== undefined
-            ? 'Fortlaufender Zähler (Vorher: ' + fmtIntOrDec(prev.shellyKwh) + ' kWh)'
-            : 'Fortlaufender Shelly-Gesamtzähler (leer = unbekannt)')
-        : (prev && periodDays !== null && periodDays > 0
-            ? 'Ertrag im Zeitraum ' + fmtDate(prev.datetime) + ' – ' + fmtDate(dt) + ' (' + fmtIntOrDec(periodDays) + ' Tage) · leer = unbekannt'
-            : 'Ertrag seit letzter Ablesung (leer = unbekannt)');
+      hintSh.textContent = (prev && periodDays !== null && periodDays > 0)
+        ? 'Ertrag im Zeitraum ' + fmtDate(prev.datetime) + ' – ' + fmtDate(dt) + ' (' + fmtIntOrDec(periodDays) + ' Tage) · leer = unbekannt'
+        : 'Ertrag seit letzter Ablesung (leer = unbekannt)';
     }
 
     updateErfassenPreview();
@@ -576,7 +572,15 @@
           '<button type="button" class="btn btn-secondary btn-sm" id="btn-goto-costs">Kosten eintragen</button>' +
         '</div>';
       var btn = $('btn-goto-costs');
-      if (btn) btn.addEventListener('click', function () { switchTab('einstellungen'); });
+      if (btn) {
+        btn.addEventListener('click', function () {
+          switchTab('verlauf');
+          var sec = $('section-systems');
+          if (sec && typeof sec.scrollIntoView === 'function') {
+            sec.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          }
+        });
+      }
       return;
     }
 
@@ -641,6 +645,15 @@
   /* ---------- TAB 3: VERLAUF ---------- */
 
   function initVerlauf() {
+    document.querySelectorAll('[data-jump]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var target = $(btn.getAttribute('data-jump'));
+        if (target && typeof target.scrollIntoView === 'function') {
+          target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+      });
+    });
+
     document.querySelectorAll('[data-verlauf-view]').forEach(function (btn) {
       btn.addEventListener('click', function () {
         state.verlaufView = btn.getAttribute('data-verlauf-view');
@@ -866,32 +879,9 @@
     });
   }
 
-  /* ---------- TAB 4: EINSTELLUNGEN ---------- */
+  /* ---------- VERWALTUNG & SICHERUNG (IM VERLAUF-TAB) ---------- */
 
-  function initEinstellungen() {
-    $('setting-shelly-period').addEventListener('change', function () {
-      if (this.checked) {
-        state.data.settings.shellyMode = 'period';
-        persistAndRefresh('Shelly-Modus: Zeitraum-Ertrag');
-      }
-    });
-    $('setting-shelly-cumulative').addEventListener('change', function () {
-      if (this.checked) {
-        state.data.settings.shellyMode = 'cumulative';
-        persistAndRefresh('Shelly-Modus: Gesamtzähler');
-      }
-    });
-
-    $('btn-save-feedin').addEventListener('click', function () {
-      var val = Solar.calc.parseNumber($('setting-feedin').value);
-      if (val === null || val < 0) {
-        showToast('Bitte gültige Einspeisevergütung (>= 0) eingeben.', true);
-        return;
-      }
-      state.data.settings.feedInTariff = val;
-      persistAndRefresh('Einspeisevergütung gespeichert');
-    });
-
+  function initVerwaltung() {
     $('btn-export-json').addEventListener('click', function () {
       Solar.store.exportJson(state.data);
       showToast('JSON exportiert');
@@ -907,6 +897,9 @@
       e.target.value = '';
       if (!file) return;
       Promise.resolve(Solar.store.importJson(file)).then(function (imported) {
+        if (!imported.settings) imported.settings = {};
+        imported.settings.shellyMode = 'period';
+        imported.settings.feedInTariff = 0;
         state.data = imported;
         return persistAndRefresh('Daten erfolgreich importiert');
       }).catch(function (err) {
@@ -939,18 +932,6 @@
     $('btn-add-tariff').addEventListener('click', function () { openTariffModal(null); });
     $('btn-add-system').addEventListener('click', function () { openSystemModal(null); });
     $('btn-add-yearly').addEventListener('click', function () { openYearlyModal(null); });
-  }
-
-  function renderEinstellungen() {
-    var settings = state.data.settings || {};
-    var isCum = settings.shellyMode === 'cumulative';
-    $('setting-shelly-period').checked = !isCum;
-    $('setting-shelly-cumulative').checked = isCum;
-    $('setting-feedin').value = fmtNum(settings.feedInTariff || 0, 3);
-
-    renderTariffsList();
-    renderSystemsList();
-    renderYearlyList();
   }
 
   function renderTariffsList() {
@@ -1360,11 +1341,18 @@
     initTabs();
     initErfassen();
     initVerlauf();
-    initEinstellungen();
+    initVerwaltung();
     initModal();
 
     Promise.resolve(Solar.store.loadData()).then(function (data) {
+      if (!data.settings) data.settings = {};
+      var needsNormalize = data.settings.shellyMode !== 'period' || Number(data.settings.feedInTariff) !== 0;
+      data.settings.shellyMode = 'period';
+      data.settings.feedInTariff = 0;
       state.data = data;
+      if (needsNormalize) {
+        Promise.resolve(Solar.store.saveData(state.data)).catch(function () {});
+      }
       recompute();
       renderActiveTab();
     }).catch(function (err) {

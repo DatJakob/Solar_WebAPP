@@ -29,11 +29,7 @@
       </div>
 
       <nav class="tabs" role="tablist" aria-label="Hauptnavigation">
-        <button class="tab-btn is-active" type="button" role="tab" aria-selected="true" data-tab="erfassen" id="tab-btn-erfassen">
-          <span class="tab-icon" aria-hidden="true">＋</span>
-          <span class="tab-label">Erfassen</span>
-        </button>
-        <button class="tab-btn" type="button" role="tab" aria-selected="false" data-tab="uebersicht" id="tab-btn-uebersicht">
+        <button class="tab-btn is-active" type="button" role="tab" aria-selected="true" data-tab="uebersicht" id="tab-btn-uebersicht">
           <span class="tab-icon" aria-hidden="true">📊</span>
           <span class="tab-label">Übersicht</span>
         </button>
@@ -41,115 +37,14 @@
           <span class="tab-icon" aria-hidden="true">📋</span>
           <span class="tab-label">Verlauf</span>
         </button>
-        <button class="tab-btn" type="button" role="tab" aria-selected="false" data-tab="einstellungen" id="tab-btn-einstellungen">
-          <span class="tab-icon" aria-hidden="true">⚙️</span>
-          <span class="tab-label">Einstellungen</span>
-        </button>
       </nav>
     </header>
 
     <main class="main-content">
       <div id="toast-region" class="toast-region" aria-live="polite"></div>
 
-      <!-- TAB 1: ERFASSEN -->
-      <section id="tab-erfassen" class="tab-panel is-active" role="tabpanel" aria-labelledby="tab-btn-erfassen">
-        <div class="erfassen-layout">
-          <div class="card card-primary">
-            <div class="card-header">
-              <div>
-                <h2>Neue Ablesung erfassen</h2>
-                <p class="muted">Ablesedatum und Zählerstände eintragen</p>
-              </div>
-              <span id="shelly-mode-pill" class="badge badge-solar">Shelly: Zeitraum</span>
-            </div>
-
-            <div id="last-reading-hint" class="hint-box">
-              <div class="hint-title">Letzte Ablesung</div>
-              <div class="hint-values">Wird geladen…</div>
-            </div>
-
-            <form id="reading-form" class="reading-form" novalidate>
-              <div class="form-row-dt">
-                <label class="field">
-                  <span class="field-label">Ablesedatum</span>
-                  <div class="dt-group">
-                    <input id="input-datetime" name="datetime" type="date" required>
-                    <button id="btn-now" type="button" class="btn btn-ghost btn-sm" title="Heutiges Datum setzen">Heute</button>
-                  </div>
-                </label>
-              </div>
-
-              <div class="number-inputs-grid">
-                <label class="field field-meter accent-import">
-                  <span class="field-label">
-                    <span class="dot dot-import"></span>
-                    Netzbezug (Zählerstand)
-                  </span>
-                  <div class="input-with-unit">
-                    <input id="input-import" name="gridImportKwh" type="text" inputmode="decimal" autocomplete="off" placeholder="z. B. 3495" required>
-                    <span class="unit">kWh</span>
-                  </div>
-                  <span class="field-sub" id="hint-import">Vorher: –</span>
-                </label>
-
-                <label class="field field-meter accent-export">
-                  <span class="field-label">
-                    <span class="dot dot-export"></span>
-                    Einspeisung (Zählerstand)
-                  </span>
-                  <div class="input-with-unit">
-                    <input id="input-export" name="gridExportKwh" type="text" inputmode="decimal" autocomplete="off" placeholder="z. B. 532" required>
-                    <span class="unit">kWh</span>
-                  </div>
-                  <span class="field-sub" id="hint-export">Vorher: –</span>
-                </label>
-
-                <label class="field field-meter accent-solar">
-                  <span class="field-label">
-                    <span class="dot dot-solar"></span>
-                    Solarertrag (Shelly)
-                  </span>
-                  <div class="input-with-unit">
-                    <input id="input-shelly" name="shellyKwh" type="text" inputmode="decimal" autocomplete="off" placeholder="optional">
-                    <span class="unit">kWh</span>
-                  </div>
-                  <span class="field-sub" id="hint-shelly">Ertrag seit letzter Ablesung (leer = unbekannt)</span>
-                </label>
-              </div>
-
-              <div class="note-row">
-                <label class="field">
-                  <span class="field-label">Notiz <span class="muted">(optional)</span></span>
-                  <input id="input-note" name="note" type="text" maxlength="140" placeholder="z. B. Zählerwechsel, Urlaub, Reinigung…">
-                </label>
-              </div>
-
-              <div id="form-messages" class="messages-stack"></div>
-
-              <div class="form-actions">
-                <button id="btn-save-reading" type="submit" class="btn btn-primary btn-lg btn-block">
-                  Ablesung speichern
-                </button>
-              </div>
-            </form>
-          </div>
-
-          <div class="card card-preview" id="preview-card">
-            <div class="card-header">
-              <div>
-                <h3>Live-Vorschau des neuen Intervalls</h3>
-                <p id="preview-subtitle" class="muted">Werte eingeben, um das Intervall zu berechnen</p>
-              </div>
-            </div>
-            <div id="preview-content" class="preview-empty">
-              <p>Sobald Netzbezug und Einspeisung eingegeben sind, siehst du hier sofort Zeitraum, Eigenverbrauch, Autarkie und Ersparnis.</p>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <!-- TAB 2: ÜBERSICHT -->
-      <section id="tab-uebersicht" class="tab-panel" role="tabpanel" aria-labelledby="tab-btn-uebersicht" hidden>
+      <!-- TAB 1: ÜBERSICHT -->
+      <section id="tab-uebersicht" class="tab-panel is-active" role="tabpanel" aria-labelledby="tab-btn-uebersicht">
         <div id="kpi-grid" class="kpi-grid"></div>
 
         <div id="amortization-card" class="card"></div>
@@ -179,7 +74,7 @@
             <div class="card-header">
               <div>
                 <h3>Kumulative Ersparnis (€)</h3>
-                <p class="muted">Eingesparte Stromkosten + Einspeisevergütung über die Zeit</p>
+                <p class="muted">Eingesparte Stromkosten über die Zeit</p>
               </div>
             </div>
             <div id="chart-savings" class="chart-container"></div>
@@ -207,74 +102,169 @@
         </div>
       </section>
 
-      <!-- TAB 3: VERLAUF -->
+      <!-- TAB 2: VERLAUF (ERFASSEN + BEARBEITEN + SICHERUNG) -->
       <section id="tab-verlauf" class="tab-panel" role="tabpanel" aria-labelledby="tab-btn-verlauf" hidden>
-        <div class="card">
-          <div class="card-header verlauf-header">
-            <div>
-              <h3>Verlauf &amp; Ablesungen</h3>
-              <p class="muted">Alle erfassten Zählerstände und berechneten Intervalle</p>
+        <div class="verlauf-stack">
+          <nav class="section-jump-nav" aria-label="Schnellzugriff im Verlauf">
+            <button type="button" class="jump-pill" data-jump="section-erfassen">＋ Erfassen</button>
+            <button type="button" class="jump-pill" data-jump="section-verlauf">Ablesungen</button>
+            <button type="button" class="jump-pill" data-jump="section-systems">Anlagen &amp; Kosten</button>
+            <button type="button" class="jump-pill" data-jump="section-tariffs">Stromtarife</button>
+            <button type="button" class="jump-pill" data-jump="section-yearly">Jahresverbrauch</button>
+            <button type="button" class="jump-pill" data-jump="section-data">Sicherung</button>
+          </nav>
+
+          <div id="section-erfassen" class="erfassen-layout">
+            <div class="card card-primary">
+              <div class="card-header">
+                <div>
+                  <h2>Neue Ablesung erfassen</h2>
+                  <p class="muted">Ablesedatum und Zählerstände eintragen</p>
+                </div>
+              </div>
+
+              <div id="last-reading-hint" class="hint-box">
+                <div class="hint-title">Letzte Ablesung</div>
+                <div class="hint-values">Wird geladen…</div>
+              </div>
+
+              <form id="reading-form" class="reading-form" novalidate>
+                <div class="form-row-dt">
+                  <label class="field">
+                    <span class="field-label">Ablesedatum</span>
+                    <div class="dt-group">
+                      <input id="input-datetime" name="datetime" type="date" required>
+                      <button id="btn-now" type="button" class="btn btn-ghost btn-sm" title="Heutiges Datum setzen">Heute</button>
+                    </div>
+                  </label>
+                </div>
+
+                <div class="number-inputs-grid">
+                  <label class="field field-meter accent-import">
+                    <span class="field-label">
+                      <span class="dot dot-import"></span>
+                      Netzbezug (Zählerstand)
+                    </span>
+                    <div class="input-with-unit">
+                      <input id="input-import" name="gridImportKwh" type="text" inputmode="decimal" autocomplete="off" placeholder="z. B. 3495" required>
+                      <span class="unit">kWh</span>
+                    </div>
+                    <span class="field-sub" id="hint-import">Vorher: –</span>
+                  </label>
+
+                  <label class="field field-meter accent-export">
+                    <span class="field-label">
+                      <span class="dot dot-export"></span>
+                      Einspeisung (Zählerstand)
+                    </span>
+                    <div class="input-with-unit">
+                      <input id="input-export" name="gridExportKwh" type="text" inputmode="decimal" autocomplete="off" placeholder="z. B. 532" required>
+                      <span class="unit">kWh</span>
+                    </div>
+                    <span class="field-sub" id="hint-export">Vorher: –</span>
+                  </label>
+
+                  <label class="field field-meter accent-solar">
+                    <span class="field-label">
+                      <span class="dot dot-solar"></span>
+                      Solarertrag (Shelly)
+                    </span>
+                    <div class="input-with-unit">
+                      <input id="input-shelly" name="shellyKwh" type="text" inputmode="decimal" autocomplete="off" placeholder="optional">
+                      <span class="unit">kWh</span>
+                    </div>
+                    <span class="field-sub" id="hint-shelly">Ertrag seit letzter Ablesung (leer = unbekannt)</span>
+                  </label>
+                </div>
+
+                <div class="note-row">
+                  <label class="field">
+                    <span class="field-label">Notiz <span class="muted">(optional)</span></span>
+                    <input id="input-note" name="note" type="text" maxlength="140" placeholder="z. B. Zählerwechsel, Urlaub, Reinigung…">
+                  </label>
+                </div>
+
+                <div id="form-messages" class="messages-stack"></div>
+
+                <div class="form-actions">
+                  <button id="btn-save-reading" type="submit" class="btn btn-primary btn-lg btn-block">
+                    Ablesung speichern
+                  </button>
+                </div>
+              </form>
             </div>
-            <div class="segmented" role="group" aria-label="Verlaufsansicht">
-              <button type="button" class="seg-btn is-active" data-verlauf-view="both">Beides</button>
-              <button type="button" class="seg-btn" data-verlauf-view="intervals">Intervalle</button>
-              <button type="button" class="seg-btn" data-verlauf-view="readings">Ablesungen</button>
+
+            <div class="card card-preview" id="preview-card">
+              <div class="card-header">
+                <div>
+                  <h3>Live-Vorschau des neuen Intervalls</h3>
+                  <p id="preview-subtitle" class="muted">Werte eingeben, um das Intervall zu berechnen</p>
+                </div>
+              </div>
+              <div id="preview-content" class="preview-empty">
+                <p>Sobald Netzbezug und Einspeisung eingegeben sind, siehst du hier sofort Zeitraum, Eigenverbrauch, Autarkie und Ersparnis.</p>
+              </div>
             </div>
           </div>
 
-          <div id="verlauf-intervals-section" class="verlauf-section">
-            <h4 class="section-title">Berechnete Intervalle</h4>
-            <div id="intervals-table-wrap" class="table-scroll"></div>
+          <div id="section-verlauf" class="card">
+            <div class="card-header verlauf-header">
+              <div>
+                <h3>Verlauf &amp; Ablesungen</h3>
+                <p class="muted">Alle erfassten Zählerstände und berechneten Intervalle</p>
+              </div>
+              <div class="segmented" role="group" aria-label="Verlaufsansicht">
+                <button type="button" class="seg-btn is-active" data-verlauf-view="both">Beides</button>
+                <button type="button" class="seg-btn" data-verlauf-view="intervals">Intervalle</button>
+                <button type="button" class="seg-btn" data-verlauf-view="readings">Ablesungen</button>
+              </div>
+            </div>
+
+            <div id="verlauf-intervals-section" class="verlauf-section">
+              <h4 class="section-title">Berechnete Intervalle</h4>
+              <div id="intervals-table-wrap" class="table-scroll"></div>
+            </div>
+
+            <div id="verlauf-readings-section" class="verlauf-section">
+              <h4 class="section-title">Erfasste Zählerstände</h4>
+              <div id="readings-table-wrap" class="table-scroll"></div>
+            </div>
           </div>
 
-          <div id="verlauf-readings-section" class="verlauf-section">
-            <h4 class="section-title">Erfasste Zählerstände</h4>
-            <div id="readings-table-wrap" class="table-scroll"></div>
-          </div>
-        </div>
-      </section>
-
-      <!-- TAB 4: EINSTELLUNGEN -->
-      <section id="tab-einstellungen" class="tab-panel" role="tabpanel" aria-labelledby="tab-btn-einstellungen" hidden>
-        <div class="settings-grid">
-          <div class="card">
+          <div id="section-systems" class="card">
             <div class="card-header">
               <div>
-                <h3>Shelly-Modus &amp; Vergütung</h3>
-                <p class="muted">Wie wird der Shelly-Solarertrag erfasst?</p>
+                <h3>Anlagen-Phasen &amp; Investitionskosten</h3>
+                <p class="muted">Ausbaustufen mit Startdatum und einzelnen Kostenpunkten (auch negativ z. B. für Förderung)</p>
               </div>
+              <button id="btn-add-system" type="button" class="btn btn-secondary btn-sm">+ Phase</button>
             </div>
-            <div class="settings-block">
-              <div class="radio-cards" role="radiogroup" aria-label="Shelly-Modus">
-                <label class="radio-card">
-                  <input type="radio" name="shellyMode" value="period" id="setting-shelly-period">
-                  <div>
-                    <strong>Zeitraum-Ertrag (Standard)</strong>
-                    <span class="muted">Eingabe = Ertrag seit der letzten Ablesung (z. B. nach Shelly-Reset)</span>
-                  </div>
-                </label>
-                <label class="radio-card">
-                  <input type="radio" name="shellyMode" value="cumulative" id="setting-shelly-cumulative">
-                  <div>
-                    <strong>Gesamtzähler (kumulativ)</strong>
-                    <span class="muted">Eingabe = fortlaufender Shelly-Gesamtzählerstand</span>
-                  </div>
-                </label>
-              </div>
-
-              <div class="inline-setting-row">
-                <label class="field">
-                  <span class="field-label">Einspeisevergütung (€/kWh)</span>
-                  <div class="dt-group">
-                    <input id="setting-feedin" type="text" inputmode="decimal" placeholder="0">
-                    <button id="btn-save-feedin" type="button" class="btn btn-secondary btn-sm">Speichern</button>
-                  </div>
-                </label>
-              </div>
-            </div>
+            <div id="systems-list" class="table-scroll"></div>
           </div>
 
-          <div class="card">
+          <div id="section-tariffs" class="card">
+            <div class="card-header">
+              <div>
+                <h3>Stromtarife</h3>
+                <p class="muted">Preis pro kWh ab jeweiligem Gültigkeitsdatum</p>
+              </div>
+              <button id="btn-add-tariff" type="button" class="btn btn-secondary btn-sm">+ Tarif</button>
+            </div>
+            <div id="tariffs-list" class="table-scroll"></div>
+          </div>
+
+          <div id="section-yearly" class="card">
+            <div class="card-header">
+              <div>
+                <h3>Jahresverbrauch (Historie)</h3>
+                <p class="muted">Jährlicher Stromverbrauch für das Langzeit-Diagramm</p>
+              </div>
+              <button id="btn-add-yearly" type="button" class="btn btn-secondary btn-sm">+ Jahr</button>
+            </div>
+            <div id="yearly-list" class="table-scroll"></div>
+          </div>
+
+          <div id="section-data" class="card">
             <div class="card-header">
               <div>
                 <h3>Daten &amp; Sicherung</h3>
@@ -290,39 +280,6 @@
               </label>
               <button id="btn-reset-seed" type="button" class="btn btn-danger-outline">Auf Seed zurücksetzen</button>
             </div>
-          </div>
-
-          <div class="card card-full">
-            <div class="card-header">
-              <div>
-                <h3>Stromtarife</h3>
-                <p class="muted">Preis pro kWh ab jeweiligem Gültigkeitsdatum</p>
-              </div>
-              <button id="btn-add-tariff" type="button" class="btn btn-secondary btn-sm">+ Tarif</button>
-            </div>
-            <div id="tariffs-list" class="table-scroll"></div>
-          </div>
-
-          <div class="card card-full">
-            <div class="card-header">
-              <div>
-                <h3>Anlagen-Phasen &amp; Investitionskosten</h3>
-                <p class="muted">Ausbaustufen mit Startdatum und optionalen Anschaffungskosten für die Amortisation</p>
-              </div>
-              <button id="btn-add-system" type="button" class="btn btn-secondary btn-sm">+ Phase</button>
-            </div>
-            <div id="systems-list" class="table-scroll"></div>
-          </div>
-
-          <div class="card card-full">
-            <div class="card-header">
-              <div>
-                <h3>Jahresverbrauch (Historie)</h3>
-                <p class="muted">Jährlicher Stromverbrauch für das Langzeit-Diagramm</p>
-              </div>
-              <button id="btn-add-yearly" type="button" class="btn btn-secondary btn-sm">+ Jahr</button>
-            </div>
-            <div id="yearly-list" class="table-scroll"></div>
           </div>
         </div>
       </section>

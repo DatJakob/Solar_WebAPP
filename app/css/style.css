@@ -171,7 +171,7 @@ html, body {
   margin: 0 auto;
   padding: 0 8px 8px;
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(2, 1fr);
   gap: 6px;
 }
 
@@ -874,6 +874,46 @@ table.data-table {
 /* Verlauf */
 .verlauf-header {
   flex-wrap: wrap;
+}
+
+.verlauf-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.verlauf-stack > .card {
+  margin-bottom: 0;
+}
+
+[id^="section-"] {
+  scroll-margin-top: 120px;
+}
+
+.section-jump-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.jump-pill {
+  appearance: none;
+  border: 1px solid var(--border);
+  background: var(--bg-elevated);
+  color: var(--text-muted);
+  border-radius: 999px;
+  padding: 6px 12px;
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.jump-pill:hover {
+  background: var(--solar-bg);
+  color: var(--solar-text);
+  border-color: rgba(245, 158, 11, 0.35);
 }
 
 .segmented {
