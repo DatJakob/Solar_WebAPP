@@ -254,7 +254,7 @@
       }
     });
 
-    ['input-import', 'input-export', 'input-shelly', 'input-note'].forEach(function (id) {
+    ['input-import', 'input-export', 'input-shelly'].forEach(function (id) {
       var el = $(id);
       if (el) {
         el.addEventListener('input', updateErfassenPreview);
@@ -323,15 +323,23 @@
       }
     }
 
-    var hintImp = $('hint-import');
-    var hintExp = $('hint-export');
-    var hintSh = $('hint-shelly');
-    if (hintImp) hintImp.textContent = prev ? 'Vorher: ' + fmtIntOrDec(prev.gridImportKwh) + ' kWh' : 'Erster Zählerstand';
-    if (hintExp) hintExp.textContent = prev ? 'Vorher: ' + fmtIntOrDec(prev.gridExportKwh) + ' kWh' : 'Erster Zählerstand';
-    if (hintSh) {
-      hintSh.textContent = (prev && periodDays !== null && periodDays > 0)
-        ? 'Ertrag im Zeitraum ' + fmtDate(prev.datetime) + ' – ' + fmtDate(dt) + ' (' + fmtIntOrDec(periodDays) + ' Tage) · leer = unbekannt'
-        : 'Ertrag seit letzter Ablesung (leer = unbekannt)';
+    var lastShelly = null;
+    var readingsAsc = sortedReadings();
+    for (var sIdx = readingsAsc.length - 1; sIdx >= 0; sIdx--) {
+      if (readingsAsc[sIdx].shellyKwh !== null && readingsAsc[sIdx].shellyKwh !== undefined) {
+        lastShelly = readingsAsc[sIdx].shellyKwh;
+        break;
+      }
+    }
+
+    var inputImp = $('input-import');
+    var inputExp = $('input-export');
+    var inputSh = $('input-shelly');
+    if (inputImp) inputImp.placeholder = prev ? 'z. B. ' + fmtIntOrDec(prev.gridImportKwh) : 'z. B. 0';
+    if (inputExp) inputExp.placeholder = prev ? 'z. B. ' + fmtIntOrDec(prev.gridExportKwh) : 'z. B. 0';
+    if (inputSh) {
+      var shExample = (prev && prev.shellyKwh !== null && prev.shellyKwh !== undefined) ? prev.shellyKwh : lastShelly;
+      inputSh.placeholder = shExample !== null ? 'z. B. ' + fmtIntOrDec(shExample) : 'z. B. 0';
     }
 
     updateErfassenPreview();
@@ -342,7 +350,6 @@
     var rawImp = ($('input-import').value || '').trim();
     var rawExp = ($('input-export').value || '').trim();
     var rawSh = ($('input-shelly').value || '').trim();
-    var note = ($('input-note').value || '').trim();
 
     var imp = rawImp === '' ? null : Solar.calc.parseNumber(rawImp);
     var exp = rawExp === '' ? null : Solar.calc.parseNumber(rawExp);
@@ -363,7 +370,7 @@
         gridImportKwh: imp,
         gridExportKwh: exp,
         shellyKwh: sh,
-        note: note
+        note: ''
       }
     };
   }
@@ -468,7 +475,6 @@
       $('input-import').value = '';
       $('input-export').value = '';
       $('input-shelly').value = '';
-      $('input-note').value = '';
       $('input-datetime').value = todayIsoDate();
       renderErfassen();
     }).catch(function () { /* toast already shown */ });

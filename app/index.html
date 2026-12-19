@@ -129,7 +129,6 @@
               <div class="card-header">
                 <div>
                   <h2>Neue Ablesung erfassen</h2>
-                  <p class="muted">Ablesedatum und Zählerstände eintragen</p>
                 </div>
               </div>
 
@@ -156,10 +155,9 @@
                       Netzbezug (Zählerstand)
                     </span>
                     <div class="input-with-unit">
-                      <input id="input-import" name="gridImportKwh" type="text" inputmode="decimal" autocomplete="off" placeholder="z. B. 3495" required>
+                      <input id="input-import" name="gridImportKwh" type="text" inputmode="decimal" autocomplete="off" placeholder="z. B. 3487" required>
                       <span class="unit">kWh</span>
                     </div>
-                    <span class="field-sub" id="hint-import">Vorher: –</span>
                   </label>
 
                   <label class="field field-meter accent-export">
@@ -168,10 +166,9 @@
                       Einspeisung (Zählerstand)
                     </span>
                     <div class="input-with-unit">
-                      <input id="input-export" name="gridExportKwh" type="text" inputmode="decimal" autocomplete="off" placeholder="z. B. 532" required>
+                      <input id="input-export" name="gridExportKwh" type="text" inputmode="decimal" autocomplete="off" placeholder="z. B. 531" required>
                       <span class="unit">kWh</span>
                     </div>
-                    <span class="field-sub" id="hint-export">Vorher: –</span>
                   </label>
 
                   <label class="field field-meter accent-solar">
@@ -180,17 +177,9 @@
                       Solarertrag (Shelly)
                     </span>
                     <div class="input-with-unit">
-                      <input id="input-shelly" name="shellyKwh" type="text" inputmode="decimal" autocomplete="off" placeholder="optional">
+                      <input id="input-shelly" name="shellyKwh" type="text" inputmode="decimal" autocomplete="off" placeholder="z. B. 340">
                       <span class="unit">kWh</span>
                     </div>
-                    <span class="field-sub" id="hint-shelly">Ertrag seit letzter Ablesung (leer = unbekannt)</span>
-                  </label>
-                </div>
-
-                <div class="note-row">
-                  <label class="field">
-                    <span class="field-label">Notiz <span class="muted">(optional)</span></span>
-                    <input id="input-note" name="note" type="text" maxlength="140" placeholder="z. B. Zählerwechsel, Urlaub, Reinigung…">
                   </label>
                 </div>
 
