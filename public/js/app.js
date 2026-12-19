@@ -985,7 +985,7 @@
         ? ' <span class="badge badge-solar">' + (iv.reverseMeter ? '≈ Rückwärtszähler 100 %' : '≈ geschätzt') + '</span>'
         : '';
       return '<tr>' +
-        '<td>' + escapeHtml(fmtDate(iv.from)) + ' → ' + escapeHtml(fmtDate(iv.to)) + '<br><span class="muted">' + escapeHtml(iv.systemName || '') + '</span>' + estMeta + '</td>' +
+        '<td>' + escapeHtml(fmtDate(iv.from)) + ' → ' + escapeHtml(fmtDate(iv.to)) + estMeta + '</td>' +
         '<td class="num">' + fmtNum(iv.days, 0) + '</td>' +
         '<td class="num val-import">' + (iv.gridImport === null ? '–' : fmtIntOrDec(iv.gridImport)) + '</td>' +
         '<td class="num val-export">' + (iv.gridExport === null ? '–' : fmtIntOrDec(iv.gridExport)) + '</td>' +
@@ -1000,7 +1000,7 @@
     wrap.innerHTML =
       '<table class="data-table">' +
         '<thead><tr>' +
-          '<th>Zeitraum &amp; Anlage</th>' +
+          '<th>Zeitraum</th>' +
           '<th class="num">Tage</th>' +
           '<th class="num">Netz (kWh)</th>' +
           '<th class="num">Einsp. (kWh)</th>' +
