@@ -955,7 +955,10 @@
         totalInvest: 0,
         totalSavings: 0,
         balance: 0,
+        projectedAnnualSavings: null,
         avgSavingsPerDay: null,
+        forecastBasis: null,
+        forecastPoints: [],
         daysRemaining: null,
         breakEvenDate: null,
         breakEvenMs: null,
@@ -1040,25 +1043,113 @@
       anchorMs = lastSolarMs;
     }
 
-    var avgSavingsPerDay = solarKnownDays > 0 && totalSavings > 0
-      ? totalSavings / solarKnownDays
+    // Zukünftige Sparrate ausschließlich aus real gemessenen Intervallen
+    // der aktuellen (neuesten) Anlage, saisonbereinigt über das PVGIS-Profil.
+    var latestSys = null;
+    var latestSysFrom = '';
+    for (var ls = 0; ls < systems.length; ls++) {
+      var lsf = String((systems[ls] && systems[ls].from) || '').slice(0, 10);
+      if (!latestSys || lsf > latestSysFrom) {
+        latestSys = systems[ls];
+        latestSysFrom = lsf;
+      }
+    }
+
+    function calcSeasonalRate(list) {
+      var sav = 0;
+      var dSum = 0;
+      var pvgisYears = 0;
+      for (var ri = 0; ri < list.length; ri++) {
+        var rIv = list[ri];
+        if (rIv.savings === null || rIv.savings === undefined || !Number.isFinite(rIv.savings)) continue;
+        if (!Number.isFinite(rIv.days) || rIv.days <= 0) continue;
+        var share = estimateSolarForPeriod(rIv.from, rIv.to, 1);
+        sav += rIv.savings;
+        dSum += rIv.days;
+        pvgisYears += share;
+      }
+      return { savings: sav, days: dSum, pvgisYears: pvgisYears };
+    }
+
+    var realSolarIvs = ivList.filter(function (iv) {
+      return !iv.estimated && iv.savings !== null && Number.isFinite(iv.savings) && iv.days > 0;
+    });
+    var currentSysReal = latestSys
+      ? realSolarIvs.filter(function (iv) { return iv.systemId === latestSys.id; })
+      : [];
+    var allSolarIvs = ivList.filter(function (iv) {
+      return iv.savings !== null && Number.isFinite(iv.savings) && iv.days > 0;
+    });
+
+    var projectedAnnualSavings = null;
+    var forecastBasis = null;
+
+    var curRate = calcSeasonalRate(currentSysReal);
+    if (curRate.days >= 30 && curRate.pvgisYears >= 0.08 && curRate.savings > 0) {
+      projectedAnnualSavings = curRate.savings / curRate.pvgisYears;
+      forecastBasis = 'current_system';
+    } else {
+      var measRate = calcSeasonalRate(realSolarIvs);
+      if (measRate.days > 0 && measRate.pvgisYears > 0 && measRate.savings > 0) {
+        projectedAnnualSavings = measRate.savings / measRate.pvgisYears;
+        forecastBasis = 'measured';
+      } else {
+        var allRate = calcSeasonalRate(allSolarIvs);
+        if (allRate.days > 0 && allRate.pvgisYears > 0 && allRate.savings > 0) {
+          projectedAnnualSavings = allRate.savings / allRate.pvgisYears;
+          forecastBasis = 'all';
+        }
+      }
+    }
+
+    var avgSavingsPerDay = projectedAnnualSavings !== null
+      ? projectedAnnualSavings / 365.25
       : null;
 
     var status = 'no_rate';
     var daysRemaining = null;
     var breakEvenMs = null;
     var breakEvenDate = null;
+    var forecastPoints = [];
 
     if (balance >= 0) {
       status = 'amortized';
       daysRemaining = 0;
       breakEvenDate = lastCrossedUpDate || (lastPt ? lastPt.date : null);
       breakEvenMs = breakEvenDate ? parseDatetimeMs(breakEvenDate) : null;
-    } else if (avgSavingsPerDay !== null && avgSavingsPerDay > 0) {
+    } else if (projectedAnnualSavings !== null && projectedAnnualSavings > 0) {
       status = 'pending';
-      daysRemaining = Math.ceil((-balance) / avgSavingsPerDay);
-      breakEvenMs = anchorMs + daysRemaining * MS_PER_DAY;
-      breakEvenDate = formatUtcIsoDate(breakEvenMs);
+      var curMs = anchorMs;
+      var curBal = balance;
+      forecastPoints.push({ ms: curMs, date: formatUtcIsoDate(curMs), balance: curBal });
+      for (var mStep = 0; mStep < 240; mStep++) {
+        var dt = new Date(curMs);
+        var yr = dt.getUTCFullYear();
+        var mo = dt.getUTCMonth();
+        var mStartMs = Date.UTC(yr, mo, 1, 0, 0, 0, 0);
+        var nextMMs = Date.UTC(yr, mo + 1, 1, 0, 0, 0, 0);
+        var dim = (nextMMs - mStartMs) / MS_PER_DAY;
+        var segMs = nextMMs - curMs;
+        var segDays = segMs / MS_PER_DAY;
+        var segEur = projectedAnnualSavings * (DE_MONTHLY_SOLAR_SHARES[mo] || (1 / 12)) * (segDays / dim);
+        if (curBal + segEur >= 0 && segEur > 0) {
+          var frac = (-curBal) / segEur;
+          var hitMs = curMs + segMs * frac;
+          breakEvenMs = hitMs;
+          breakEvenDate = formatUtcIsoDate(hitMs);
+          daysRemaining = Math.max(1, Math.round((hitMs - anchorMs) / MS_PER_DAY));
+          forecastPoints.push({ ms: hitMs, date: breakEvenDate, balance: 0 });
+          break;
+        }
+        curBal += segEur;
+        curMs = nextMMs;
+        forecastPoints.push({ ms: curMs, date: formatUtcIsoDate(curMs), balance: curBal });
+      }
+      if (!breakEvenDate && avgSavingsPerDay > 0) {
+        daysRemaining = Math.ceil((-balance) / avgSavingsPerDay);
+        breakEvenMs = anchorMs + daysRemaining * MS_PER_DAY;
+        breakEvenDate = formatUtcIsoDate(breakEvenMs);
+      }
     }
 
     return {
@@ -1068,7 +1159,10 @@
       totalSavings: totalSavings,
       balance: balance,
       solarKnownDays: solarKnownDays,
+      projectedAnnualSavings: projectedAnnualSavings,
       avgSavingsPerDay: avgSavingsPerDay,
+      forecastBasis: forecastBasis,
+      forecastPoints: forecastPoints,
       daysRemaining: daysRemaining,
       breakEvenDate: breakEvenDate,
       breakEvenMs: breakEvenMs,

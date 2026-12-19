@@ -672,19 +672,33 @@
       'stroke-linecap': 'round'
     }));
 
-    // Gestrichelte Prognose-Linie bis 0 €
+    // Gestrichelte Prognose-Kurve (saisonal gewichtet) bis 0 €
     var lastCoord = coords[coords.length - 1];
     if (showForecast) {
       var bx = xOf(timeline.breakEvenMs);
-      svg.appendChild(svgEl('line', {
-        x1: lastCoord.x,
-        y1: lastCoord.y,
-        x2: bx,
-        y2: yZero,
-        stroke: 'var(--export)',
-        'stroke-width': '2.2',
-        'stroke-dasharray': '6 5'
-      }));
+      if (Array.isArray(timeline.forecastPoints) && timeline.forecastPoints.length >= 2) {
+        var fPath = timeline.forecastPoints.map(function (fp, fi) {
+          return (fi === 0 ? 'M' : 'L') + xOf(fp.ms).toFixed(1) + ' ' + yOf(fp.balance).toFixed(1);
+        }).join(' ');
+        svg.appendChild(svgEl('path', {
+          d: fPath,
+          fill: 'none',
+          stroke: 'var(--export)',
+          'stroke-width': '2.2',
+          'stroke-dasharray': '6 5',
+          'stroke-linejoin': 'round'
+        }));
+      } else {
+        svg.appendChild(svgEl('line', {
+          x1: lastCoord.x,
+          y1: lastCoord.y,
+          x2: bx,
+          y2: yZero,
+          stroke: 'var(--export)',
+          'stroke-width': '2.2',
+          'stroke-dasharray': '6 5'
+        }));
+      }
       svg.appendChild(svgEl('circle', {
         cx: bx,
         cy: yZero,

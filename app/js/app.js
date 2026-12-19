@@ -683,9 +683,11 @@
       ? Solar.calc.computeAmortizationTimeline(state.data, state.intervals)
       : null;
 
-    var rateText = timeline && timeline.avgSavingsPerDay !== null
-      ? ' · Ø ' + fmtNum(timeline.avgSavingsPerDay, 2) + ' €/Tag'
-      : '';
+    var rateText = '';
+    if (timeline && timeline.projectedAnnualSavings !== null && timeline.avgSavingsPerDay !== null) {
+      var basisLabel = timeline.forecastBasis === 'current_system' ? 'aktuelle Anlage' : 'Messdaten';
+      rateText = ' · Prognose (' + basisLabel + '): ~' + fmtNum(timeline.projectedAnnualSavings, 0) + ' €/Jahr (Ø ' + fmtNum(timeline.avgSavingsPerDay, 2) + ' €/Tag)';
+    }
 
     var rightHtml = '';
     if (a.invest <= 0) {
