@@ -370,6 +370,42 @@
         assert(tlDoneRes.balance > 0, 'Timeline positiver Saldo');
       });
 
+      test('Vor-Shelly-Schätzung (Rückwärtszähler + PVGIS-Profil)', function () {
+        var fullYear = calc.estimateSolarForPeriod('2024-01-01', '2025-01-01', 650);
+        assertClose(fullYear, 650, 2.5, 'Ganzjahres-Summe ca. 650 kWh');
+
+        var estData = clone(seed);
+        estData.settings.preShellyEstimate = {
+          enabled: true,
+          installDate: '2023-08-23',
+          meterChangeDate: '2024-08-08',
+          annualYieldKwh: 650
+        };
+        var estIvs = calc.computeIntervals(estData);
+        assert(estIvs.length === intervals.length + 1, 'Ein synthetisches Rückwärtszähler-Intervall ergänzt');
+        assert(estIvs[0].reverseMeter === true && estIvs[0].estimated === true, 'Erstes Intervall ist Rückwärtszähler');
+        assertEqual(estIvs[0].selfRate, 1, 'Rückwärtszähler = 100% Eigenverbrauch');
+        assertEqual(estIvs[0].gridImport, null, 'Rückwärtszähler hat gridImport=null');
+        assert(estIvs[1].estimated === true && estIvs[1].reverseMeter === false, '2024-08-08->2025-04-10 wird geschätzt');
+        assertEqual(estIvs[1].gridExport, 64, 'Echte 64 kWh Einspeisung bleiben erhalten');
+        assertClose(estIvs[1].selfConsumption, estIvs[1].solar - 64, 0.01, 'Eigenverbrauch = Schätzung - 64 kWh');
+
+        var baseTotals = calc.computeTotals(intervals);
+        var estTotals = calc.computeTotals(estIvs);
+        assert(estTotals.savings > baseTotals.savings + 200, 'Ersparnis steigt durch Schätzung um >200 €');
+        assertClose(estTotals.houseKnownDays, baseTotals.solarKnownDays + estIvs[1].days, 0.1, 'houseKnownDays schließt Rückwärtszähler aus');
+
+        var offData = clone(estData);
+        offData.settings.preShellyEstimate.enabled = false;
+        var offIvs = calc.computeIntervals(offData);
+        assertEqual(offIvs.length, intervals.length, 'Bei enabled=false exakt Originalintervalle');
+        assertClose(calc.computeTotals(offIvs).savings, baseTotals.savings, 0.001, 'Bei enabled=false identische Ersparnis');
+
+        estData.systems[0].costEur = 74.47;
+        var tlEst = calc.computeAmortizationTimeline(estData, estIvs);
+        assertEqual(tlEst.points[1].date, '2023-08-23', 'Amortisation zieht Kaufdatum auf 2023-08-23');
+      });
+
       test('Reines Datum YYYY-MM-DD ohne Uhrzeit', function () {
         var dateOnlyDraft = {
           datetime: '2026-12-20',

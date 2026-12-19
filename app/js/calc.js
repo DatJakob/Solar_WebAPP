@@ -3,6 +3,41 @@
 
   var MS_PER_DAY = 86400000;
 
+  // Typische monatliche Ertragsanteile Deutschland (PVGIS, Summe = 1.000)
+  var DE_MONTHLY_SOLAR_SHARES = [
+    0.028, 0.050, 0.090, 0.118, 0.138, 0.142,
+    0.138, 0.122, 0.089, 0.050, 0.022, 0.013
+  ];
+
+  function estimateSolarForMsRange(fromMs, toMs, annualYieldKwh) {
+    var annual = Number(annualYieldKwh);
+    if (!Number.isFinite(fromMs) || !Number.isFinite(toMs) || toMs <= fromMs || !Number.isFinite(annual) || annual <= 0) {
+      return 0;
+    }
+    var total = 0;
+    var curMs = fromMs;
+    var guard = 0;
+    while (curMs < toMs && guard < 1200) {
+      guard += 1;
+      var d = new Date(curMs);
+      var year = d.getUTCFullYear();
+      var month = d.getUTCMonth();
+      var monthStartMs = Date.UTC(year, month, 1, 0, 0, 0, 0);
+      var nextMonthMs = Date.UTC(year, month + 1, 1, 0, 0, 0, 0);
+      var daysInMonth = (nextMonthMs - monthStartMs) / MS_PER_DAY;
+      var segEndMs = Math.min(toMs, nextMonthMs);
+      var segDays = (segEndMs - curMs) / MS_PER_DAY;
+      var share = DE_MONTHLY_SOLAR_SHARES[month] || (1 / 12);
+      total += annual * share * (segDays / daysInMonth);
+      curMs = segEndMs;
+    }
+    return total;
+  }
+
+  function estimateSolarForPeriod(fromIso, toIso, annualYieldKwh) {
+    return estimateSolarForMsRange(parseDatetimeMs(fromIso), parseDatetimeMs(toIso), annualYieldKwh);
+  }
+
   function parseDatetimeParts(dtStr) {
     if (typeof dtStr !== 'string') return null;
     var s = dtStr.trim();
@@ -178,6 +213,12 @@
     var feedInTariff = Number(settings.feedInTariff);
     if (!Number.isFinite(feedInTariff)) feedInTariff = 0;
 
+    var est = settings.preShellyEstimate;
+    var estEnabled = Boolean(est && est.enabled === true && Number(est.annualYieldKwh) > 0);
+    var estAnnualYield = estEnabled ? Number(est.annualYieldKwh) : 0;
+    var estInstallDate = est && typeof est.installDate === 'string' ? est.installDate.slice(0, 10) : '2023-08-23';
+    var estMeterDate = est && typeof est.meterChangeDate === 'string' ? est.meterChangeDate.slice(0, 10) : '2024-08-08';
+
     var intervals = [];
     for (var i = 1; i < sorted.length; i++) {
       var prev = sorted[i - 1];
@@ -252,11 +293,105 @@
         autarky: autarky,
         savings: savings,
         perDay: perDay,
+        estimated: false,
+        reverseMeter: false,
         warnings: []
       };
       iv.warnings = buildIntervalWarnings(iv);
       intervals.push(iv);
     }
+
+    if (estEnabled && estAnnualYield > 0) {
+      // Erstes gemessenes Shelly-Intervall finden (nur Lücken DAVOR schätzen)
+      var firstShellyStartMs = NaN;
+      for (var fs = 0; fs < intervals.length; fs++) {
+        if (intervals[fs].solar !== null && Number.isFinite(intervals[fs].solar)) {
+          firstShellyStartMs = parseDatetimeMs(intervals[fs].from);
+          break;
+        }
+      }
+
+      // B) Zeitabschnitt nach Zählerwechsel, aber vor erster Shelly-Messung
+      if (Number.isFinite(firstShellyStartMs)) {
+        for (var e = 0; e < intervals.length; e++) {
+          var cand = intervals[e];
+          var candToMs = parseDatetimeMs(cand.to);
+          if (cand.solar === null && Number.isFinite(candToMs) && candToMs <= firstShellyStartMs && cand.days > 0) {
+            var estSolar = estimateSolarForPeriod(cand.from, cand.to, estAnnualYield);
+            var estSelf = cand.gridExport !== null ? estSolar - cand.gridExport : estSolar;
+            var estSelfRate = estSolar > 0 ? estSelf / estSolar : null;
+            var estHouse = cand.gridImport !== null ? cand.gridImport + estSelf : null;
+            var estAutarky = estHouse !== null && estHouse > 0 ? estSelf / estHouse : null;
+            var estTariff = tariffAt(settings, cand.from);
+            var estExp = cand.gridExport !== null ? cand.gridExport : 0;
+            var estSavings = estSelf * estTariff + estExp * feedInTariff;
+
+            cand.solar = estSolar;
+            cand.selfConsumption = estSelf;
+            cand.selfRate = estSelfRate;
+            cand.houseConsumption = estHouse;
+            cand.autarky = estAutarky;
+            cand.savings = estSavings;
+            cand.perDay = {
+              gridImport: cand.days > 0 && cand.gridImport !== null ? cand.gridImport / cand.days : null,
+              gridExport: cand.days > 0 && cand.gridExport !== null ? cand.gridExport / cand.days : null,
+              solar: cand.days > 0 ? estSolar / cand.days : null,
+              selfConsumption: cand.days > 0 ? estSelf / cand.days : null,
+              houseConsumption: cand.days > 0 && estHouse !== null ? estHouse / cand.days : null,
+              savings: cand.days > 0 ? estSavings / cand.days : null
+            };
+            cand.estimated = true;
+            cand.reverseMeter = false;
+            cand.estimateAnnualYield = estAnnualYield;
+            cand.warnings = buildIntervalWarnings(cand);
+          }
+        }
+      }
+
+      // A) Rückwärtszähler-Phase (Anlagenkauf → Zählerwechsel): 100 % Eigenverbrauch
+      var installMs = parseDatetimeMs(estInstallDate);
+      var meterMs = parseDatetimeMs(estMeterDate);
+      if (Number.isFinite(installMs) && Number.isFinite(meterMs) && installMs < meterMs) {
+        var firstSys = systems.length
+          ? systems.slice().sort(function (a, b) { return String(a.from || '').localeCompare(String(b.from || '')); })[0]
+          : null;
+        var revDays = (meterMs - installMs) / MS_PER_DAY;
+        var revSolar = estimateSolarForPeriod(estInstallDate, estMeterDate, estAnnualYield);
+        var revTariff = tariffAt(settings, estInstallDate);
+        var revSavings = revSolar * revTariff;
+        var revIv = {
+          fromId: '__est_start__',
+          toId: sorted[0] ? sorted[0].id : '__est_meter__',
+          from: estInstallDate,
+          to: estMeterDate,
+          days: revDays,
+          systemId: firstSys ? firstSys.id : null,
+          systemName: firstSys ? firstSys.name : '800W Solar + 600W Wechselrichter',
+          gridImport: null,
+          gridExport: 0,
+          solar: revSolar,
+          selfConsumption: revSolar,
+          selfRate: revSolar > 0 ? 1 : null,
+          houseConsumption: null,
+          autarky: null,
+          savings: revSavings,
+          perDay: {
+            gridImport: null,
+            gridExport: 0,
+            solar: revDays > 0 ? revSolar / revDays : null,
+            selfConsumption: revDays > 0 ? revSolar / revDays : null,
+            houseConsumption: null,
+            savings: revDays > 0 ? revSavings / revDays : null
+          },
+          estimated: true,
+          reverseMeter: true,
+          estimateAnnualYield: estAnnualYield,
+          warnings: []
+        };
+        intervals.unshift(revIv);
+      }
+    }
+
     return intervals;
   }
 
@@ -270,6 +405,8 @@
     var houseConsumption = 0;
     var savings = 0;
     var solarKnownDays = 0;
+    var houseKnownDays = 0;
+    var houseKnownSelf = 0;
     var solarKnownGridImport = 0;
     var solarCount = 0;
 
@@ -283,14 +420,18 @@
         solarCount += 1;
         solar += iv.solar;
         if (Number.isFinite(iv.days)) solarKnownDays += iv.days;
-        if (iv.gridImport !== null && Number.isFinite(iv.gridImport)) {
-          solarKnownGridImport += iv.gridImport;
-        }
         if (iv.selfConsumption !== null && Number.isFinite(iv.selfConsumption)) {
           selfConsumption += iv.selfConsumption;
         }
         if (iv.houseConsumption !== null && Number.isFinite(iv.houseConsumption)) {
           houseConsumption += iv.houseConsumption;
+          if (Number.isFinite(iv.days)) houseKnownDays += iv.days;
+          if (iv.gridImport !== null && Number.isFinite(iv.gridImport)) {
+            solarKnownGridImport += iv.gridImport;
+          }
+          if (iv.selfConsumption !== null && Number.isFinite(iv.selfConsumption)) {
+            houseKnownSelf += iv.selfConsumption;
+          }
         }
         if (iv.savings !== null && Number.isFinite(iv.savings)) {
           savings += iv.savings;
@@ -309,13 +450,14 @@
         houseConsumption: null,
         autarky: null,
         savings: null,
-        solarKnownDays: 0
+        solarKnownDays: 0,
+        houseKnownDays: 0
       };
     }
 
     var selfRate = solar > 0 ? selfConsumption / solar : null;
-    var autarkyDenom = solarKnownGridImport + selfConsumption;
-    var autarky = autarkyDenom > 0 ? selfConsumption / autarkyDenom : null;
+    var autarkyDenom = solarKnownGridImport + houseKnownSelf;
+    var autarky = autarkyDenom > 0 ? houseKnownSelf / autarkyDenom : null;
 
     return {
       days: days,
@@ -324,10 +466,11 @@
       solar: solar,
       selfConsumption: selfConsumption,
       selfRate: selfRate,
-      houseConsumption: houseConsumption,
+      houseConsumption: houseKnownDays > 0 ? houseConsumption : null,
       autarky: autarky,
       savings: savings,
-      solarKnownDays: solarKnownDays
+      solarKnownDays: solarKnownDays,
+      houseKnownDays: houseKnownDays
     };
   }
 
@@ -363,11 +506,22 @@
       if (!entry || entry.intervals.length === 0) continue;
       var totals = computeTotals(entry.intervals);
       var skd = totals.solarKnownDays;
+      var effectiveFrom = entry.meta.from;
+      var hasEstimated = false;
+      for (var ei = 0; ei < entry.intervals.length; ei++) {
+        var eiv = entry.intervals[ei];
+        var ivFromDate = eiv.from ? eiv.from.slice(0, 10) : '';
+        if (ivFromDate && (!effectiveFrom || ivFromDate < effectiveFrom)) {
+          effectiveFrom = ivFromDate;
+        }
+        if (eiv.estimated) hasEstimated = true;
+      }
       result.push({
         systemId: entry.meta.id,
         name: entry.meta.name,
-        from: entry.meta.from,
+        from: effectiveFrom,
         costEur: entry.meta.costEur != null ? entry.meta.costEur : null,
+        hasEstimated: hasEstimated,
         days: totals.days,
         solarKnownDays: skd,
         gridImport: totals.gridImport,
@@ -438,10 +592,14 @@
 
         if (iv.solar !== null) {
           b.hasSolar = true;
-          b.solar += iv.solar * share;
-          if (iv.selfConsumption !== null) b.selfConsumption += iv.selfConsumption * share;
+          var solarShare = share;
+          if (iv.estimated && iv.estimateAnnualYield > 0 && iv.solar > 0) {
+            solarShare = estimateSolarForMsRange(curMs, segEndMs, iv.estimateAnnualYield) / iv.solar;
+          }
+          b.solar += iv.solar * solarShare;
+          if (iv.selfConsumption !== null) b.selfConsumption += iv.selfConsumption * solarShare;
           if (iv.houseConsumption !== null) b.houseConsumption += iv.houseConsumption * share;
-          if (iv.savings !== null) b.savings += iv.savings * share;
+          if (iv.savings !== null) b.savings += iv.savings * solarShare;
         }
 
         curMs = segEndMs;
@@ -722,10 +880,30 @@
     var events = [];
     var hasCost = false;
 
+    var est = data && data.settings && data.settings.preShellyEstimate;
+    var estInstallDate = (est && est.enabled && typeof est.installDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(est.installDate))
+      ? est.installDate
+      : null;
+    var earliestSysIdx = -1;
+    var earliestSysMs = Infinity;
+    if (estInstallDate) {
+      for (var si = 0; si < systems.length; si++) {
+        var sd = String((systems[si] && systems[si].from) || '').slice(0, 10);
+        var sm = parseDatetimeMs(sd);
+        if (Number.isFinite(sm) && sm < earliestSysMs) {
+          earliestSysMs = sm;
+          earliestSysIdx = si;
+        }
+      }
+    }
+
     for (var i = 0; i < systems.length; i++) {
       var s = systems[i];
       var cost = systemTotalCost(s);
       var sDate = String((s && s.from) || '').slice(0, 10);
+      if (i === earliestSysIdx && estInstallDate && estInstallDate < sDate) {
+        sDate = estInstallDate;
+      }
       var sMs = parseDatetimeMs(sDate);
       if (cost !== null && Number.isFinite(cost) && Number.isFinite(sMs)) {
         hasCost = true;
@@ -909,6 +1087,7 @@
     systemTotalCost: systemTotalCost,
     amortization: amortization,
     computeAmortizationTimeline: computeAmortizationTimeline,
+    estimateSolarForPeriod: estimateSolarForPeriod,
     sortReadings: sortReadings,
     parseDatetimeMs: parseDatetimeMs
   };

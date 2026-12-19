@@ -482,7 +482,115 @@
 
   /* ---------- TAB 2: ÜBERSICHT ---------- */
 
+  function getEstimateConfig(data) {
+    var target = data || state.data;
+    var raw = (target && target.settings && target.settings.preShellyEstimate) || {};
+    return {
+      enabled: Boolean(raw.enabled),
+      installDate: typeof raw.installDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(raw.installDate) ? raw.installDate : '2023-08-23',
+      meterChangeDate: typeof raw.meterChangeDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(raw.meterChangeDate) ? raw.meterChangeDate : '2024-08-08',
+      annualYieldKwh: Number.isFinite(Number(raw.annualYieldKwh)) && Number(raw.annualYieldKwh) > 0 ? Number(raw.annualYieldKwh) : 650
+    };
+  }
+
+  function renderEstimateBar() {
+    var bar = $('estimate-bar');
+    if (!bar || !state.data || !Solar.calc) return;
+    var cfg = getEstimateConfig(state.data);
+
+    var baseClone = cloneDeep(state.data);
+    baseClone.settings.preShellyEstimate = Object.assign({}, cfg, { enabled: false });
+    var estClone = cloneDeep(state.data);
+    estClone.settings.preShellyEstimate = Object.assign({}, cfg, { enabled: true });
+
+    var baseTotals = Solar.calc.computeTotals(Solar.calc.computeIntervals(baseClone));
+    var estTotals = Solar.calc.computeTotals(Solar.calc.computeIntervals(estClone));
+
+    var deltaEur = (estTotals.savings !== null && baseTotals.savings !== null)
+      ? estTotals.savings - baseTotals.savings
+      : null;
+    var deltaSolar = (estTotals.solar !== null && baseTotals.solar !== null)
+      ? estTotals.solar - baseTotals.solar
+      : null;
+
+    var deltaStr = (deltaEur !== null && deltaSolar !== null)
+      ? '+' + fmtEur(deltaEur) + ' (+' + fmtNum(deltaSolar, 0) + ' kWh)'
+      : '–';
+
+    bar.classList.toggle('is-active', cfg.enabled);
+    bar.innerHTML =
+      '<div class="estimate-bar-left">' +
+        '<label class="toggle-wrap" for="toggle-pre-shelly">' +
+          '<input id="toggle-pre-shelly" type="checkbox" class="toggle-input"' + (cfg.enabled ? ' checked' : '') + '>' +
+          '<span class="toggle-track" aria-hidden="true"><span class="toggle-thumb"></span></span>' +
+          '<span class="toggle-text"><strong>Vor-Shelly-Schätzung</strong> <span class="badge ' + (cfg.enabled ? 'badge-solar' : 'badge-neutral') + '">' + (cfg.enabled ? 'AN' : 'AUS') + '</span></span>' +
+        '</label>' +
+        '<p class="muted estimate-sub">' +
+          (cfg.enabled
+            ? 'Aktiv ab ' + escapeHtml(fmtDate(cfg.installDate)) + ' (' + fmtNum(cfg.annualYieldKwh, 0) + ' kWh/Jahr · 100 % Eigenverbrauch bis ' + escapeHtml(fmtDate(cfg.meterChangeDate)) + ') · Differenz: <strong>' + deltaStr + '</strong>'
+            : 'Nur gemessene Shelly-Werte · Schätzung ab ' + escapeHtml(fmtDate(cfg.installDate)) + ' würde ca. <strong>' + deltaStr + '</strong> ergänzen') +
+        '</p>' +
+      '</div>' +
+      '<button type="button" id="btn-edit-estimate" class="btn btn-secondary btn-sm">Anpassen</button>';
+
+    $('toggle-pre-shelly').addEventListener('change', function () {
+      state.data.settings.preShellyEstimate = Object.assign({}, cfg, { enabled: this.checked });
+      persistAndRefresh(this.checked ? 'Vor-Shelly-Schätzung aktiviert' : 'Vor-Shelly-Schätzung deaktiviert');
+    });
+    $('btn-edit-estimate').addEventListener('click', openEstimateModal);
+  }
+
+  function openEstimateModal() {
+    var cfg = getEstimateConfig(state.data);
+    openModal('Vor-Shelly-Schätzung anpassen',
+      '<form id="modal-est-form" class="reading-form">' +
+        '<p class="muted" style="margin:0;">Für die Zeit vor deinem Shelly (und die Rückwärtszähler-Phase mit 100 % Eigenverbrauch) wird der Solarertrag saisonal nach deutschem PVGIS-Profil geschätzt.</p>' +
+        '<label class="field"><span class="field-label">Anlagenkauf / Start alter Zähler</span>' +
+          '<input id="est-install" type="date" value="' + escapeHtml(cfg.installDate) + '" required></label>' +
+        '<label class="field"><span class="field-label">Zählerwechsel (ab hier reale Einspeisung)</span>' +
+          '<input id="est-meter" type="date" value="' + escapeHtml(cfg.meterChangeDate) + '" required></label>' +
+        '<label class="field"><span class="field-label">Geschätzter Jahresertrag 800W-Anlage (kWh/Jahr)</span>' +
+          '<input id="est-yield" type="text" inputmode="decimal" value="' + escapeHtml(String(cfg.annualYieldKwh)) + '" required>' +
+          '<span class="field-sub">Richtwert: ~650 kWh/Jahr (abgeleitet aus deinen eigenen Shelly-Werten ≈ 816 kWh/kWp/Jahr).</span></label>' +
+        '<div id="modal-est-msg" class="messages-stack"></div>' +
+        '<div class="modal-actions">' +
+          '<button type="button" class="btn btn-ghost" id="modal-cancel">Abbrechen</button>' +
+          '<button type="submit" class="btn btn-primary">Speichern</button>' +
+        '</div>' +
+      '</form>'
+    );
+
+    $('modal-cancel').addEventListener('click', closeModal);
+    $('modal-est-form').addEventListener('submit', function (e) {
+      e.preventDefault();
+      var installDate = ($('est-install').value || '').trim();
+      var meterDate = ($('est-meter').value || '').trim();
+      var yieldKwh = Solar.calc.parseNumber($('est-yield').value);
+      var msg = $('modal-est-msg');
+      msg.innerHTML = '';
+
+      if (!installDate || !meterDate || installDate >= meterDate) {
+        msg.innerHTML = '<div class="alert alert-error">Das Kaufdatum muss vor dem Zählerwechsel liegen.</div>';
+        return;
+      }
+      if (yieldKwh === null || yieldKwh <= 0 || yieldKwh > 5000) {
+        msg.innerHTML = '<div class="alert alert-error">Bitte einen gültigen Jahresertrag zwischen 1 und 5.000 kWh angeben.</div>';
+        return;
+      }
+      state.data.settings.preShellyEstimate = {
+        enabled: cfg.enabled,
+        installDate: installDate,
+        meterChangeDate: meterDate,
+        annualYieldKwh: Math.round(yieldKwh * 10) / 10
+      };
+      closeModal();
+      persistAndRefresh('Schätzungsparameter gespeichert');
+    });
+  }
+
   function renderUebersicht() {
+    renderEstimateBar();
+    var estCfg = getEstimateConfig(state.data);
     var t = state.totals || {};
     var readings = sortedReadings();
     var latest = readings.length ? readings[readings.length - 1] : null;
@@ -492,16 +600,18 @@
       daysSince = Math.max(0, Math.floor(ms / 86400000));
     }
 
+    var houseDays = t.houseKnownDays !== undefined ? t.houseKnownDays : t.solarKnownDays;
     var avgSolarPerDay = t.solarKnownDays > 0 && t.solar !== null ? t.solar / t.solarKnownDays : null;
-    var avgHousePerDay = t.solarKnownDays > 0 && t.houseConsumption !== null ? t.houseConsumption / t.solarKnownDays : null;
+    var avgHousePerDay = houseDays > 0 && t.houseConsumption !== null ? t.houseConsumption / houseDays : null;
+    var estTag = estCfg.enabled ? ' (inkl. Schätzung)' : '';
 
     var kpiGrid = $('kpi-grid');
     if (kpiGrid) {
       kpiGrid.innerHTML =
-        kpiCard('Ersparnis gesamt', fmtEur(t.savings), 'über ' + fmtNum(t.solarKnownDays, 0) + ' Tage mit Solar-Daten', 'kpi-export') +
+        kpiCard('Ersparnis gesamt', fmtEur(t.savings), 'über ' + fmtNum(t.solarKnownDays, 0) + ' Tage' + estTag, 'kpi-export') +
         kpiCard('Eigenverbrauchsquote', fmtPct(t.selfRate), fmtKwh(t.selfConsumption, 0) + ' von ' + fmtKwh(t.solar, 0), 'kpi-self') +
-        kpiCard('Autarkie', fmtPct(t.autarky), 'Selbstversorgung (mit Solar-Daten)', 'kpi-self') +
-        kpiCard('Solarertrag', fmtKwh(t.solar, 0), 'Ø ' + fmtNum(avgSolarPerDay, 2) + ' kWh/Tag', 'kpi-solar') +
+        kpiCard('Autarkie', fmtPct(t.autarky), 'Selbstversorgung (mit Zähler-Daten)', 'kpi-self') +
+        kpiCard('Solarertrag', fmtKwh(t.solar, 0), 'Ø ' + fmtNum(avgSolarPerDay, 2) + ' kWh/Tag' + estTag, 'kpi-solar') +
         kpiCard('Ø Verbrauch/Tag', avgHousePerDay === null ? '–' : fmtNum(avgHousePerDay, 2) + ' kWh', 'Netzbezug + Eigenverbrauch', 'kpi-import') +
         kpiCard('Seit letzter Ablesung', daysSince === null ? '–' : (daysSince === 0 ? 'Heute' : daysSince + (daysSince === 1 ? ' Tag' : ' Tage')),
           latest ? fmtDate(latest.datetime) + ' · ' + fmtIntOrDec(latest.gridImportKwh) + ' kWh' : 'Keine Ablesung', '');
@@ -628,8 +738,9 @@
       var rangeStr = idx === 0
         ? fmtDate(s.from) + ' → heute'
         : fmtDate(s.from) + ' → ' + fmtDate(list[idx - 1].from);
+      var estBadge = s.hasEstimated ? ' <span class="badge badge-solar">≈ geschätzt</span>' : '';
       return '<tr>' +
-        '<td><strong>' + escapeHtml(s.name) + '</strong><br><span class="muted">' + escapeHtml(rangeStr) + '</span></td>' +
+        '<td><strong>' + escapeHtml(s.name) + '</strong><br><span class="muted">' + escapeHtml(rangeStr) + '</span>' + estBadge + '</td>' +
         '<td class="num">' + fmtNum(s.days, 0) + '</td>' +
         '<td class="num val-solar">' + (s.solarPerDay === null ? '–' : fmtNum(s.solarPerDay, 2) + ' kWh/T') + '</td>' +
         '<td class="num val-self">' + fmtPct(s.selfRate) + '</td>' +
@@ -684,11 +795,14 @@
       var savPerDay = iv.perDay && iv.perDay.savings !== null && iv.perDay.savings !== undefined
         ? fmtNum(iv.perDay.savings, 2) + ' €/T'
         : '–';
+      var estMeta = iv.estimated
+        ? ' <span class="badge badge-solar">' + (iv.reverseMeter ? '≈ Rückwärtszähler 100 %' : '≈ geschätzt') + '</span>'
+        : '';
       return '<tr>' +
-        '<td>' + escapeHtml(fmtDate(iv.from)) + ' → ' + escapeHtml(fmtDate(iv.to)) + '<br><span class="muted">' + escapeHtml(iv.systemName || '') + '</span></td>' +
+        '<td>' + escapeHtml(fmtDate(iv.from)) + ' → ' + escapeHtml(fmtDate(iv.to)) + '<br><span class="muted">' + escapeHtml(iv.systemName || '') + '</span>' + estMeta + '</td>' +
         '<td class="num">' + fmtNum(iv.days, 0) + '</td>' +
-        '<td class="num val-import">' + fmtIntOrDec(iv.gridImport) + '</td>' +
-        '<td class="num val-export">' + fmtIntOrDec(iv.gridExport) + '</td>' +
+        '<td class="num val-import">' + (iv.gridImport === null ? '–' : fmtIntOrDec(iv.gridImport)) + '</td>' +
+        '<td class="num val-export">' + (iv.gridExport === null ? '–' : fmtIntOrDec(iv.gridExport)) + '</td>' +
         '<td class="num val-solar">' + (iv.solar === null ? '–' : fmtIntOrDec(iv.solar)) + '</td>' +
         '<td class="num val-self">' + (iv.selfConsumption === null ? '–' : fmtIntOrDec(iv.selfConsumption) + ' <span class="muted">(' + fmtPct(iv.selfRate) + ')</span>') + '</td>' +
         '<td class="num">' + fmtPct(iv.autarky) + '</td>' +
@@ -1337,6 +1451,14 @@
       var needsNormalize = data.settings.shellyMode !== 'period' || Number(data.settings.feedInTariff) !== 0;
       data.settings.shellyMode = 'period';
       data.settings.feedInTariff = 0;
+      if (!data.settings.preShellyEstimate) {
+        data.settings.preShellyEstimate = {
+          enabled: false,
+          installDate: '2023-08-23',
+          meterChangeDate: '2024-08-08',
+          annualYieldKwh: 650
+        };
+      }
       state.data = data;
       if (needsNormalize) {
         Promise.resolve(Solar.store.saveData(state.data)).catch(function () {});
