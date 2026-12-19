@@ -865,11 +865,20 @@ table.data-table {
   color: var(--text);
 }
 
-.row-actions {
-  display: flex;
-  gap: 6px;
-  justify-content: flex-end;
+.data-table td.row-actions {
+  display: table-cell;
+  text-align: right;
+  vertical-align: middle;
   white-space: nowrap;
+  width: 1%;
+}
+
+.data-table td.row-actions .btn {
+  vertical-align: middle;
+}
+
+.data-table td.row-actions .btn + .btn {
+  margin-left: 6px;
 }
 
 /* Verlauf */
