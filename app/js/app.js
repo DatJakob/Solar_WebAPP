@@ -485,11 +485,14 @@
   function getEstimateConfig(data) {
     var target = data || state.data;
     var raw = (target && target.settings && target.settings.preShellyEstimate) || {};
+    var dates = (Solar.calc && typeof Solar.calc.resolvePreShellyDates === 'function')
+      ? Solar.calc.resolvePreShellyDates(target)
+      : { installDate: null, meterChangeDate: null, earliestSystem: null };
     return {
       enabled: Boolean(raw.enabled),
-      installDate: typeof raw.installDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(raw.installDate) ? raw.installDate : '2023-08-23',
-      meterChangeDate: typeof raw.meterChangeDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(raw.meterChangeDate) ? raw.meterChangeDate : '2024-08-08',
-      annualYieldKwh: Number.isFinite(Number(raw.annualYieldKwh)) && Number(raw.annualYieldKwh) > 0 ? Number(raw.annualYieldKwh) : 650
+      annualYieldKwh: Number.isFinite(Number(raw.annualYieldKwh)) && Number(raw.annualYieldKwh) > 0 ? Number(raw.annualYieldKwh) : 650,
+      installDate: dates.installDate,
+      meterChangeDate: dates.meterChangeDate
     };
   }
 
@@ -497,11 +500,12 @@
     var bar = $('estimate-bar');
     if (!bar || !state.data || !Solar.calc) return;
     var cfg = getEstimateConfig(state.data);
+    var savedCfg = { enabled: cfg.enabled, annualYieldKwh: cfg.annualYieldKwh };
 
     var baseClone = cloneDeep(state.data);
-    baseClone.settings.preShellyEstimate = Object.assign({}, cfg, { enabled: false });
+    baseClone.settings.preShellyEstimate = { enabled: false, annualYieldKwh: cfg.annualYieldKwh };
     var estClone = cloneDeep(state.data);
-    estClone.settings.preShellyEstimate = Object.assign({}, cfg, { enabled: true });
+    estClone.settings.preShellyEstimate = { enabled: true, annualYieldKwh: cfg.annualYieldKwh };
 
     var baseTotals = Solar.calc.computeTotals(Solar.calc.computeIntervals(baseClone));
     var estTotals = Solar.calc.computeTotals(Solar.calc.computeIntervals(estClone));
@@ -517,6 +521,11 @@
       ? '+' + fmtEur(deltaEur) + ' (+' + fmtNum(deltaSolar, 0) + ' kWh)'
       : '–';
 
+    var hasReverse = Boolean(cfg.installDate && cfg.meterChangeDate && cfg.installDate < cfg.meterChangeDate);
+    var rangeLabel = hasReverse
+      ? 'ab ' + escapeHtml(fmtDate(cfg.installDate)) + ' (' + fmtNum(cfg.annualYieldKwh, 0) + ' kWh/Jahr · 100 % Eigenverbrauch bis ' + escapeHtml(fmtDate(cfg.meterChangeDate)) + ')'
+      : 'Vor-Shelly-Zeitraum bis zur ersten Shelly-Messung (' + fmtNum(cfg.annualYieldKwh, 0) + ' kWh/Jahr)';
+
     bar.classList.toggle('is-active', cfg.enabled);
     bar.innerHTML =
       '<div class="estimate-bar-left">' +
@@ -527,14 +536,14 @@
         '</label>' +
         '<p class="muted estimate-sub">' +
           (cfg.enabled
-            ? 'Aktiv ab ' + escapeHtml(fmtDate(cfg.installDate)) + ' (' + fmtNum(cfg.annualYieldKwh, 0) + ' kWh/Jahr · 100 % Eigenverbrauch bis ' + escapeHtml(fmtDate(cfg.meterChangeDate)) + ') · Differenz: <strong>' + deltaStr + '</strong>'
-            : 'Nur gemessene Shelly-Werte · Schätzung ab ' + escapeHtml(fmtDate(cfg.installDate)) + ' würde ca. <strong>' + deltaStr + '</strong> ergänzen') +
+            ? 'Aktiv ' + rangeLabel + ' · Differenz: <strong>' + deltaStr + '</strong>'
+            : 'Nur gemessene Shelly-Werte · Schätzung ' + (hasReverse ? 'ab ' + escapeHtml(fmtDate(cfg.installDate)) + ' ' : '') + 'würde ca. <strong>' + deltaStr + '</strong> ergänzen') +
         '</p>' +
       '</div>' +
       '<button type="button" id="btn-edit-estimate" class="btn btn-secondary btn-sm">Anpassen</button>';
 
     $('toggle-pre-shelly').addEventListener('change', function () {
-      state.data.settings.preShellyEstimate = Object.assign({}, cfg, { enabled: this.checked });
+      state.data.settings.preShellyEstimate = { enabled: this.checked, annualYieldKwh: savedCfg.annualYieldKwh };
       persistAndRefresh(this.checked ? 'Vor-Shelly-Schätzung aktiviert' : 'Vor-Shelly-Schätzung deaktiviert');
     });
     $('btn-edit-estimate').addEventListener('click', openEstimateModal);
@@ -542,13 +551,22 @@
 
   function openEstimateModal() {
     var cfg = getEstimateConfig(state.data);
+    var hasReverse = Boolean(cfg.installDate && cfg.meterChangeDate && cfg.installDate < cfg.meterChangeDate);
     openModal('Vor-Shelly-Schätzung anpassen',
       '<form id="modal-est-form" class="reading-form">' +
         '<p class="muted" style="margin:0;">Für die Zeit vor deinem Shelly (und die Rückwärtszähler-Phase mit 100 % Eigenverbrauch) wird der Solarertrag saisonal nach deutschem PVGIS-Profil geschätzt.</p>' +
-        '<label class="field"><span class="field-label">Anlagenkauf / Start alter Zähler</span>' +
-          '<input id="est-install" type="date" value="' + escapeHtml(cfg.installDate) + '" required></label>' +
-        '<label class="field"><span class="field-label">Zählerwechsel (ab hier reale Einspeisung)</span>' +
-          '<input id="est-meter" type="date" value="' + escapeHtml(cfg.meterChangeDate) + '" required></label>' +
+        '<div class="hint-box" style="margin:0;">' +
+          '<div class="hint-title">Automatisch aus deinen Daten erkannt</div>' +
+          '<div class="hint-values">' +
+            '<span>Start (Anlagen-Phase 1): <strong>' + escapeHtml(cfg.installDate ? fmtDate(cfg.installDate) : '–') + '</strong></span>' +
+            '<span>Zählerwechsel (1. Ablesung): <strong>' + escapeHtml(cfg.meterChangeDate ? fmtDate(cfg.meterChangeDate) : '–') + '</strong></span>' +
+          '</div>' +
+          '<div class="hint-period">' +
+            (hasReverse
+              ? 'Rückwärtszähler-Phase: ' + escapeHtml(fmtDate(cfg.installDate)) + ' → ' + escapeHtml(fmtDate(cfg.meterChangeDate)) + ' (100 % Eigenverbrauch). Datum änderbar im Tab Verlauf.'
+              : 'Hinweis: Setze in Verlauf → Anlagen & Kosten das Startdatum deiner ersten Phase vor die 1. Ablesung, um die Rückwärtszähler-Phase einzubeziehen.') +
+          '</div>' +
+        '</div>' +
         '<label class="field"><span class="field-label">Geschätzter Jahresertrag 800W-Anlage (kWh/Jahr)</span>' +
           '<input id="est-yield" type="text" inputmode="decimal" value="' + escapeHtml(String(cfg.annualYieldKwh)) + '" required>' +
           '<span class="field-sub">Richtwert: ~650 kWh/Jahr (abgeleitet aus deinen eigenen Shelly-Werten ≈ 816 kWh/kWp/Jahr).</span></label>' +
@@ -563,24 +581,16 @@
     $('modal-cancel').addEventListener('click', closeModal);
     $('modal-est-form').addEventListener('submit', function (e) {
       e.preventDefault();
-      var installDate = ($('est-install').value || '').trim();
-      var meterDate = ($('est-meter').value || '').trim();
       var yieldKwh = Solar.calc.parseNumber($('est-yield').value);
       var msg = $('modal-est-msg');
       msg.innerHTML = '';
 
-      if (!installDate || !meterDate || installDate >= meterDate) {
-        msg.innerHTML = '<div class="alert alert-error">Das Kaufdatum muss vor dem Zählerwechsel liegen.</div>';
-        return;
-      }
       if (yieldKwh === null || yieldKwh <= 0 || yieldKwh > 5000) {
         msg.innerHTML = '<div class="alert alert-error">Bitte einen gültigen Jahresertrag zwischen 1 und 5.000 kWh angeben.</div>';
         return;
       }
       state.data.settings.preShellyEstimate = {
         enabled: cfg.enabled,
-        installDate: installDate,
-        meterChangeDate: meterDate,
         annualYieldKwh: Math.round(yieldKwh * 10) / 10
       };
       closeModal();
@@ -1454,8 +1464,6 @@
       if (!data.settings.preShellyEstimate) {
         data.settings.preShellyEstimate = {
           enabled: false,
-          installDate: '2023-08-23',
-          meterChangeDate: '2024-08-08',
           annualYieldKwh: 650
         };
       }

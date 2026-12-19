@@ -20,8 +20,6 @@
         feedInTariff: 0,
         preShellyEstimate: {
           enabled: false,
-          installDate: '2023-08-23',
-          meterChangeDate: '2024-08-08',
           annualYieldKwh: 650
         }
       },
@@ -66,12 +64,6 @@
     var estYield = Number(rawEst.annualYieldKwh);
     var preShellyEstimate = {
       enabled: Boolean(rawEst.enabled),
-      installDate: typeof rawEst.installDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(rawEst.installDate)
-        ? rawEst.installDate
-        : '2023-08-23',
-      meterChangeDate: typeof rawEst.meterChangeDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(rawEst.meterChangeDate)
-        ? rawEst.meterChangeDate
-        : '2024-08-08',
       annualYieldKwh: Number.isFinite(estYield) && estYield > 0 ? estYield : 650
     };
 

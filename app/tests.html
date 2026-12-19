@@ -375,14 +375,14 @@
         assertClose(fullYear, 650, 2.5, 'Ganzjahres-Summe ca. 650 kWh');
 
         var estData = clone(seed);
+        estData.systems[0].from = '2023-08-23';
         estData.settings.preShellyEstimate = {
           enabled: true,
-          installDate: '2023-08-23',
-          meterChangeDate: '2024-08-08',
           annualYieldKwh: 650
         };
         var estIvs = calc.computeIntervals(estData);
         assert(estIvs.length === intervals.length + 1, 'Ein synthetisches Rückwärtszähler-Intervall ergänzt');
+        assert(estIvs[0].from === '2023-08-23' && estIvs[0].to === '2024-08-08', 'Zeitraum aus Phase 1 → 1. Ablesung');
         assert(estIvs[0].reverseMeter === true && estIvs[0].estimated === true, 'Erstes Intervall ist Rückwärtszähler');
         assertEqual(estIvs[0].selfRate, 1, 'Rückwärtszähler = 100% Eigenverbrauch');
         assertEqual(estIvs[0].gridImport, null, 'Rückwärtszähler hat gridImport=null');
@@ -395,6 +395,12 @@
         assert(estTotals.savings > baseTotals.savings + 200, 'Ersparnis steigt durch Schätzung um >200 €');
         assertClose(estTotals.houseKnownDays, baseTotals.solarKnownDays + estIvs[1].days, 0.1, 'houseKnownDays schließt Rückwärtszähler aus');
 
+        var noRevData = clone(seed);
+        noRevData.settings.preShellyEstimate = { enabled: true, annualYieldKwh: 650 };
+        var noRevIvs = calc.computeIntervals(noRevData);
+        assertEqual(noRevIvs.length, intervals.length, 'Kein Rückwärtszähler-Intervall wenn Phase 1 == 1. Ablesung');
+        assert(noRevIvs[0].estimated === true, '2024-08-08->2025-04-10 wird dennoch geschätzt');
+
         var offData = clone(estData);
         offData.settings.preShellyEstimate.enabled = false;
         var offIvs = calc.computeIntervals(offData);
@@ -403,7 +409,7 @@
 
         estData.systems[0].costEur = 74.47;
         var tlEst = calc.computeAmortizationTimeline(estData, estIvs);
-        assertEqual(tlEst.points[1].date, '2023-08-23', 'Amortisation zieht Kaufdatum auf 2023-08-23');
+        assertEqual(tlEst.points[1].date, '2023-08-23', 'Amortisation nutzt direkt Phase-1-Datum 2023-08-23');
       });
 
       test('Reines Datum YYYY-MM-DD ohne Uhrzeit', function () {

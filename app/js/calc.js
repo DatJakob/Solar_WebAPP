@@ -202,6 +202,31 @@
     return warnings;
   }
 
+  function resolvePreShellyDates(data) {
+    var systems = data && Array.isArray(data.systems) ? data.systems : [];
+    var readings = data && Array.isArray(data.readings) ? sortReadings(data.readings) : [];
+    var earliestSystem = null;
+    var earliestSysDate = null;
+    for (var i = 0; i < systems.length; i++) {
+      var s = systems[i];
+      var d = s && typeof s.from === 'string' ? s.from.slice(0, 10) : '';
+      if (/^\d{4}-\d{2}-\d{2}$/.test(d) && (!earliestSysDate || d < earliestSysDate)) {
+        earliestSysDate = d;
+        earliestSystem = s;
+      }
+    }
+    var earliestReadingDate = readings.length && typeof readings[0].datetime === 'string'
+      ? readings[0].datetime.slice(0, 10)
+      : null;
+    return {
+      installDate: earliestSysDate,
+      meterChangeDate: earliestReadingDate && /^\d{4}-\d{2}-\d{2}$/.test(earliestReadingDate)
+        ? earliestReadingDate
+        : null,
+      earliestSystem: earliestSystem
+    };
+  }
+
   function computeIntervals(data) {
     if (!data || !Array.isArray(data.readings) || data.readings.length < 2) {
       return [];
@@ -216,8 +241,9 @@
     var est = settings.preShellyEstimate;
     var estEnabled = Boolean(est && est.enabled === true && Number(est.annualYieldKwh) > 0);
     var estAnnualYield = estEnabled ? Number(est.annualYieldKwh) : 0;
-    var estInstallDate = est && typeof est.installDate === 'string' ? est.installDate.slice(0, 10) : '2023-08-23';
-    var estMeterDate = est && typeof est.meterChangeDate === 'string' ? est.meterChangeDate.slice(0, 10) : '2024-08-08';
+    var derivedDates = resolvePreShellyDates(data);
+    var estInstallDate = derivedDates.installDate;
+    var estMeterDate = derivedDates.meterChangeDate;
 
     var intervals = [];
     for (var i = 1; i < sorted.length; i++) {
@@ -348,13 +374,11 @@
         }
       }
 
-      // A) Rückwärtszähler-Phase (Anlagenkauf → Zählerwechsel): 100 % Eigenverbrauch
-      var installMs = parseDatetimeMs(estInstallDate);
-      var meterMs = parseDatetimeMs(estMeterDate);
+      // A) Rückwärtszähler-Phase (Startdatum Phase 1 → 1. Ablesung/Zählerwechsel): 100 % Eigenverbrauch
+      var installMs = estInstallDate ? parseDatetimeMs(estInstallDate) : NaN;
+      var meterMs = estMeterDate ? parseDatetimeMs(estMeterDate) : NaN;
       if (Number.isFinite(installMs) && Number.isFinite(meterMs) && installMs < meterMs) {
-        var firstSys = systems.length
-          ? systems.slice().sort(function (a, b) { return String(a.from || '').localeCompare(String(b.from || '')); })[0]
-          : null;
+        var firstSys = derivedDates.earliestSystem;
         var revDays = (meterMs - installMs) / MS_PER_DAY;
         var revSolar = estimateSolarForPeriod(estInstallDate, estMeterDate, estAnnualYield);
         var revTariff = tariffAt(settings, estInstallDate);
@@ -880,30 +904,10 @@
     var events = [];
     var hasCost = false;
 
-    var est = data && data.settings && data.settings.preShellyEstimate;
-    var estInstallDate = (est && est.enabled && typeof est.installDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(est.installDate))
-      ? est.installDate
-      : null;
-    var earliestSysIdx = -1;
-    var earliestSysMs = Infinity;
-    if (estInstallDate) {
-      for (var si = 0; si < systems.length; si++) {
-        var sd = String((systems[si] && systems[si].from) || '').slice(0, 10);
-        var sm = parseDatetimeMs(sd);
-        if (Number.isFinite(sm) && sm < earliestSysMs) {
-          earliestSysMs = sm;
-          earliestSysIdx = si;
-        }
-      }
-    }
-
     for (var i = 0; i < systems.length; i++) {
       var s = systems[i];
       var cost = systemTotalCost(s);
       var sDate = String((s && s.from) || '').slice(0, 10);
-      if (i === earliestSysIdx && estInstallDate && estInstallDate < sDate) {
-        sDate = estInstallDate;
-      }
       var sMs = parseDatetimeMs(sDate);
       if (cost !== null && Number.isFinite(cost) && Number.isFinite(sMs)) {
         hasCost = true;
@@ -1088,6 +1092,7 @@
     amortization: amortization,
     computeAmortizationTimeline: computeAmortizationTimeline,
     estimateSolarForPeriod: estimateSolarForPeriod,
+    resolvePreShellyDates: resolvePreShellyDates,
     sortReadings: sortReadings,
     parseDatetimeMs: parseDatetimeMs
   };
