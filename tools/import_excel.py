@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Importiert Solar_V3.xlsx (Read-only) und erzeugt app/js/seed-data.js."""
+"""Importiert Solar_V3.xlsx (Read-only) und erzeugt public/js/seed-data.js."""
 
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ import openpyxl
 
 ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_XLSX = ROOT / "Solar_V3.xlsx"
-DEFAULT_OUT = ROOT / "app" / "js" / "seed-data.js"
+DEFAULT_OUT = ROOT / "public" / "js" / "seed-data.js"
 
 
 def normalize_system_name(raw: str) -> str:
