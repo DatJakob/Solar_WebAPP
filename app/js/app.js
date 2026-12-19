@@ -681,8 +681,8 @@
     }
 
     var rows = list.map(function (iv) {
-      var warnBadge = iv.warnings && iv.warnings.length
-        ? '<span class="badge badge-warning" title="' + escapeHtml(iv.warnings.join('; ')) + '">⚠ ' + iv.warnings.length + '</span>'
+      var savPerDay = iv.perDay && iv.perDay.savings !== null && iv.perDay.savings !== undefined
+        ? fmtNum(iv.perDay.savings, 2) + ' €/T'
         : '–';
       return '<tr>' +
         '<td>' + escapeHtml(fmtDate(iv.from)) + ' → ' + escapeHtml(fmtDate(iv.to)) + '<br><span class="muted">' + escapeHtml(iv.systemName || '') + '</span></td>' +
@@ -692,8 +692,8 @@
         '<td class="num val-solar">' + (iv.solar === null ? '–' : fmtIntOrDec(iv.solar)) + '</td>' +
         '<td class="num val-self">' + (iv.selfConsumption === null ? '–' : fmtIntOrDec(iv.selfConsumption) + ' <span class="muted">(' + fmtPct(iv.selfRate) + ')</span>') + '</td>' +
         '<td class="num">' + fmtPct(iv.autarky) + '</td>' +
-        '<td class="num val-export">' + fmtEur(iv.savings) + '</td>' +
-        '<td>' + warnBadge + '</td>' +
+        '<td class="num val-export">' + savPerDay + '</td>' +
+        '<td class="num val-export"><strong>' + fmtEur(iv.savings) + '</strong></td>' +
       '</tr>';
     }).join('');
 
@@ -707,8 +707,8 @@
           '<th class="num">Solar (kWh)</th>' +
           '<th class="num">Eigenverbr.</th>' +
           '<th class="num">Autarkie</th>' +
+          '<th class="num">Ersparnis / Tag</th>' +
           '<th class="num">Ersparnis</th>' +
-          '<th>Hinweis</th>' +
         '</tr></thead>' +
         '<tbody>' + rows + '</tbody>' +
       '</table>';
