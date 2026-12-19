@@ -708,6 +708,192 @@
     };
   }
 
+  function formatUtcIsoDate(ms) {
+    var d = new Date(ms);
+    var y = d.getUTCFullYear();
+    var m = String(d.getUTCMonth() + 1).padStart(2, '0');
+    var day = String(d.getUTCDate()).padStart(2, '0');
+    return y + '-' + m + '-' + day;
+  }
+
+  function computeAmortizationTimeline(data, intervals) {
+    var systems = data && Array.isArray(data.systems) ? data.systems : [];
+    var ivList = Array.isArray(intervals) ? intervals : [];
+    var events = [];
+    var hasCost = false;
+
+    for (var i = 0; i < systems.length; i++) {
+      var s = systems[i];
+      var cost = systemTotalCost(s);
+      var sDate = String((s && s.from) || '').slice(0, 10);
+      var sMs = parseDatetimeMs(sDate);
+      if (cost !== null && Number.isFinite(cost) && Number.isFinite(sMs)) {
+        hasCost = true;
+        events.push({
+          type: 'purchase',
+          ms: sMs,
+          date: sDate,
+          delta: -cost,
+          label: s.name || 'Anlagenkauf',
+          sortOrder: 1
+        });
+      }
+    }
+
+    var solarKnownDays = 0;
+    var lastSolarMs = NaN;
+    for (var j = 0; j < ivList.length; j++) {
+      var iv = ivList[j];
+      var toDate = String(iv.to || '').slice(0, 10);
+      var fromDate = String(iv.from || '').slice(0, 10);
+      var toMs = parseDatetimeMs(toDate);
+      if (iv.savings !== null && iv.savings !== undefined && Number.isFinite(iv.savings) && Number.isFinite(toMs)) {
+        if (Number.isFinite(iv.days) && iv.days > 0) {
+          solarKnownDays += iv.days;
+        }
+        if (!Number.isFinite(lastSolarMs) || toMs > lastSolarMs) {
+          lastSolarMs = toMs;
+        }
+        events.push({
+          type: 'savings',
+          ms: toMs,
+          date: toDate,
+          fromDate: fromDate,
+          delta: iv.savings,
+          label: 'Ersparnis (' + fromDate + ' → ' + toDate + ')',
+          sortOrder: 0
+        });
+      }
+    }
+
+    if (!hasCost) {
+      return {
+        hasCost: false,
+        points: [],
+        totalInvest: 0,
+        totalSavings: 0,
+        balance: 0,
+        avgSavingsPerDay: null,
+        daysRemaining: null,
+        breakEvenDate: null,
+        breakEvenMs: null,
+        status: 'no_cost'
+      };
+    }
+
+    events.sort(function (a, b) {
+      if (a.ms !== b.ms) return a.ms - b.ms;
+      return a.sortOrder - b.sortOrder;
+    });
+
+    var points = [];
+    var balance = 0;
+    var totalInvest = 0;
+    var totalSavings = 0;
+    var lastCrossedUpDate = null;
+
+    for (var k = 0; k < events.length; k++) {
+      var ev = events[k];
+      if (ev.type === 'purchase') {
+        points.push({
+          ms: ev.ms,
+          date: ev.date,
+          balance: balance,
+          type: 'step',
+          delta: 0,
+          label: ev.label
+        });
+        var prevBal = balance;
+        balance += ev.delta;
+        totalInvest += -ev.delta;
+        if (prevBal < 0 && balance >= 0) {
+          lastCrossedUpDate = ev.date;
+        } else if (balance < 0) {
+          lastCrossedUpDate = null;
+        }
+        points.push({
+          ms: ev.ms,
+          date: ev.date,
+          balance: balance,
+          type: 'purchase',
+          delta: ev.delta,
+          label: ev.label
+        });
+      } else {
+        if (points.length === 0 && ev.fromDate) {
+          var fMs = parseDatetimeMs(ev.fromDate);
+          if (Number.isFinite(fMs)) {
+            points.push({
+              ms: fMs,
+              date: ev.fromDate,
+              balance: 0,
+              type: 'start',
+              delta: 0,
+              label: 'Start'
+            });
+          }
+        }
+        var beforeSav = balance;
+        balance += ev.delta;
+        totalSavings += ev.delta;
+        if (beforeSav < 0 && balance >= 0) {
+          lastCrossedUpDate = ev.date;
+        } else if (balance < 0) {
+          lastCrossedUpDate = null;
+        }
+        points.push({
+          ms: ev.ms,
+          date: ev.date,
+          balance: balance,
+          type: 'savings',
+          delta: ev.delta,
+          label: ev.label
+        });
+      }
+    }
+
+    var lastPt = points[points.length - 1];
+    var anchorMs = lastPt ? lastPt.ms : Date.now();
+    if (Number.isFinite(lastSolarMs) && lastSolarMs > anchorMs) {
+      anchorMs = lastSolarMs;
+    }
+
+    var avgSavingsPerDay = solarKnownDays > 0 && totalSavings > 0
+      ? totalSavings / solarKnownDays
+      : null;
+
+    var status = 'no_rate';
+    var daysRemaining = null;
+    var breakEvenMs = null;
+    var breakEvenDate = null;
+
+    if (balance >= 0) {
+      status = 'amortized';
+      daysRemaining = 0;
+      breakEvenDate = lastCrossedUpDate || (lastPt ? lastPt.date : null);
+      breakEvenMs = breakEvenDate ? parseDatetimeMs(breakEvenDate) : null;
+    } else if (avgSavingsPerDay !== null && avgSavingsPerDay > 0) {
+      status = 'pending';
+      daysRemaining = Math.ceil((-balance) / avgSavingsPerDay);
+      breakEvenMs = anchorMs + daysRemaining * MS_PER_DAY;
+      breakEvenDate = formatUtcIsoDate(breakEvenMs);
+    }
+
+    return {
+      hasCost: true,
+      points: points,
+      totalInvest: totalInvest,
+      totalSavings: totalSavings,
+      balance: balance,
+      solarKnownDays: solarKnownDays,
+      avgSavingsPerDay: avgSavingsPerDay,
+      daysRemaining: daysRemaining,
+      breakEvenDate: breakEvenDate,
+      breakEvenMs: breakEvenMs,
+      status: status
+    };
+  }
+
   global.Solar = global.Solar || {};
   global.Solar.calc = {
     computeIntervals: computeIntervals,
@@ -722,6 +908,7 @@
     parseNumber: parseNumber,
     systemTotalCost: systemTotalCost,
     amortization: amortization,
+    computeAmortizationTimeline: computeAmortizationTimeline,
     sortReadings: sortReadings,
     parseDatetimeMs: parseDatetimeMs
   };

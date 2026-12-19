@@ -527,6 +527,15 @@
     '</div>';
   }
 
+  function formatDurationApprox(days) {
+    if (days === null || !Number.isFinite(days) || days <= 0) return '';
+    if (days < 45) return days + (days === 1 ? ' Tag' : ' Tage');
+    var months = Math.round(days / 30.44);
+    if (months < 18) return months + (months === 1 ? ' Monat' : ' Monate');
+    var years = days / 365.25;
+    return fmtNum(years, 1) + ' Jahre';
+  }
+
   function renderAmortization() {
     var el = $('amortization-card');
     if (!el) return;
@@ -550,26 +559,58 @@
       return;
     }
 
+    var timeline = (Solar.calc && typeof Solar.calc.computeAmortizationTimeline === 'function')
+      ? Solar.calc.computeAmortizationTimeline(state.data, state.intervals)
+      : null;
+
+    var rateText = timeline && timeline.avgSavingsPerDay !== null
+      ? ' · Ø ' + fmtNum(timeline.avgSavingsPerDay, 2) + ' €/Tag'
+      : '';
+
+    var rightHtml = '';
     if (a.invest <= 0) {
       el.innerHTML =
         '<div class="amort-header">' +
           '<div><h3 style="margin:0;font-size:1.05rem;">Amortisation (100,0 %)</h3>' +
-          '<p class="muted">Netto-Investition ≤ 0 € (' + fmtEur(a.invest) + ') · Ersparnis: ' + fmtEur(a.savings) + '</p></div>' +
-          '<strong>Amortisiert!</strong>' +
+          '<p class="muted">Netto-Investition ≤ 0 € (' + fmtEur(a.invest) + ') · Ersparnis: ' + fmtEur(a.savings) + rateText + '</p></div>' +
+          '<div class="amort-right"><strong>Amortisiert!</strong></div>' +
         '</div>' +
-        '<div class="progress-track"><div class="progress-fill" style="width:100%"></div></div>';
+        '<div class="progress-track"><div class="progress-fill" style="width:100%"></div></div>' +
+        '<div id="chart-amortization" class="chart-container amort-chart-wrap"></div>';
+      if (Solar.charts && typeof Solar.charts.renderAmortizationChart === 'function' && timeline) {
+        Solar.charts.renderAmortizationChart($('chart-amortization'), timeline);
+      }
       return;
     }
 
     var pct = Math.min(100, Math.max(0, a.percent || 0));
-    var remaining = Math.max(0, a.invest - (a.savings || 0));
+    var remaining = a.invest - (a.savings || 0);
+    if (remaining <= 0) {
+      var doneSub = timeline && timeline.breakEvenDate
+        ? '<span class="muted">0 € erreicht am ' + escapeHtml(fmtDate(timeline.breakEvenDate)) + '</span>'
+        : '';
+      rightHtml = '<strong>Amortisiert! (+' + fmtEur(Math.abs(remaining)) + ')</strong>' + doneSub;
+    } else {
+      var forecastSub = '';
+      if (timeline && timeline.status === 'pending' && timeline.breakEvenDate) {
+        forecastSub = '<span class="muted">Vorauss. 0 €: <strong>' + escapeHtml(fmtDate(timeline.breakEvenDate)) +
+          '</strong> (in ~' + escapeHtml(formatDurationApprox(timeline.daysRemaining)) + ')</span>';
+      }
+      rightHtml = '<strong>Noch ' + fmtEur(remaining) + '</strong>' + forecastSub;
+    }
+
     el.innerHTML =
       '<div class="amort-header">' +
         '<div><h3 style="margin:0;font-size:1.05rem;">Amortisation (' + fmtNum(a.percent, 1) + ' %)</h3>' +
-        '<p class="muted">' + fmtEur(a.savings) + ' von ' + fmtEur(a.invest) + ' Investition wieder eingespielt</p></div>' +
-        '<strong>' + (remaining > 0 ? 'Noch ' + fmtEur(remaining) : 'Amortisiert!') + '</strong>' +
+        '<p class="muted">' + fmtEur(a.savings) + ' von ' + fmtEur(a.invest) + ' Investition wieder eingespielt' + rateText + '</p></div>' +
+        '<div class="amort-right">' + rightHtml + '</div>' +
       '</div>' +
-      '<div class="progress-track"><div class="progress-fill" style="width:' + pct.toFixed(1) + '%"></div></div>';
+      '<div class="progress-track"><div class="progress-fill" style="width:' + pct.toFixed(1) + '%"></div></div>' +
+      '<div id="chart-amortization" class="chart-container amort-chart-wrap"></div>';
+
+    if (Solar.charts && typeof Solar.charts.renderAmortizationChart === 'function' && timeline) {
+      Solar.charts.renderAmortizationChart($('chart-amortization'), timeline);
+    }
   }
 
   function renderSystemComparison() {

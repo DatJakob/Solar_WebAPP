@@ -534,10 +534,209 @@
     container.appendChild(tip);
   }
 
+  function renderAmortizationChart(container, timeline) {
+    container.innerHTML = '';
+    if (!timeline || !timeline.hasCost || !timeline.points || !timeline.points.length) {
+      return;
+    }
+
+    var points = timeline.points;
+    var minMs = points[0].ms;
+    var maxMs = points[points.length - 1].ms;
+
+    // Prognose bis 0 € einzeichnen, wenn sinnvoll (bis max. 8 Jahre voraus)
+    var showForecast = timeline.status === 'pending' &&
+      Number.isFinite(timeline.breakEvenMs) &&
+      timeline.daysRemaining !== null &&
+      timeline.daysRemaining <= 365 * 8;
+
+    if (showForecast && timeline.breakEvenMs > maxMs) {
+      maxMs = timeline.breakEvenMs;
+    }
+    if (maxMs <= minMs) {
+      maxMs = minMs + 86400000 * 30;
+    }
+
+    var minVal = 0;
+    var maxVal = 0;
+    points.forEach(function (pt) {
+      if (pt.balance < minVal) minVal = pt.balance;
+      if (pt.balance > maxVal) maxVal = pt.balance;
+    });
+
+    var W = 680;
+    var H = 240;
+    var pad = { top: 20, right: 32, bottom: 38, left: 60 };
+    var plotW = W - pad.left - pad.right;
+    var plotH = H - pad.top - pad.bottom;
+
+    var ticks = niceRangeTicks(minVal, maxVal, 4);
+    var yMin = ticks[0];
+    var yMax = ticks[ticks.length - 1];
+    var ySpan = (yMax - yMin) || 1;
+    var xSpan = (maxMs - minMs) || 1;
+
+    var xOf = function (ms) {
+      return pad.left + ((ms - minMs) / xSpan) * plotW;
+    };
+    var yOf = function (val) {
+      return pad.top + plotH - ((val - yMin) / ySpan) * plotH;
+    };
+
+    var svg = svgEl('svg', {
+      viewBox: '0 0 ' + W + ' ' + H,
+      class: 'chart-svg',
+      role: 'img',
+      'aria-label': 'Zeitlicher Verlauf der Amortisation in Euro'
+    });
+
+    drawGridAndYAxis(svg, pad, plotW, plotH, ticks, yMax, ' €', yMin);
+
+    // 0-€-Nulllinie hervorheben (Break-Even)
+    var yZero = yOf(0);
+    svg.appendChild(svgEl('line', {
+      x1: pad.left,
+      y1: yZero,
+      x2: pad.left + plotW,
+      y2: yZero,
+      stroke: 'var(--export)',
+      'stroke-width': '1.6',
+      'stroke-dasharray': '5 4',
+      opacity: '0.75'
+    }));
+
+    // X-Achse: zeitproportionale Datumslabels
+    var xTickCount = 5;
+    for (var ti = 0; ti < xTickCount; ti++) {
+      var tickMs = minMs + (ti / (xTickCount - 1)) * xSpan;
+      var td = new Date(tickMs);
+      var tIso = td.getUTCFullYear() + '-' +
+        String(td.getUTCMonth() + 1).padStart(2, '0') + '-' +
+        String(td.getUTCDate()).padStart(2, '0');
+      svg.appendChild(svgEl('text', {
+        x: xOf(tickMs),
+        y: pad.top + plotH + 18,
+        'text-anchor': ti === 0 ? 'start' : ti === xTickCount - 1 ? 'end' : 'middle',
+        fill: 'var(--text-soft)',
+        'font-size': '10.5'
+      }, fmtShortDate(tIso)));
+    }
+
+    var coords = points.map(function (pt) {
+      return { x: xOf(pt.ms), y: yOf(pt.balance), pt: pt };
+    });
+
+    var linePath = coords.map(function (c, i) {
+      return (i === 0 ? 'M' : 'L') + c.x.toFixed(1) + ' ' + c.y.toFixed(1);
+    }).join(' ');
+
+    var areaPath = linePath +
+      ' L' + coords[coords.length - 1].x.toFixed(1) + ' ' + yZero.toFixed(1) +
+      ' L' + coords[0].x.toFixed(1) + ' ' + yZero.toFixed(1) + ' Z';
+
+    svg.appendChild(svgEl('path', {
+      d: areaPath,
+      fill: 'var(--self)',
+      opacity: '0.13'
+    }));
+
+    svg.appendChild(svgEl('path', {
+      d: linePath,
+      fill: 'none',
+      stroke: 'var(--self)',
+      'stroke-width': '2.6',
+      'stroke-linejoin': 'round',
+      'stroke-linecap': 'round'
+    }));
+
+    // Gestrichelte Prognose-Linie bis 0 €
+    var lastCoord = coords[coords.length - 1];
+    if (showForecast) {
+      var bx = xOf(timeline.breakEvenMs);
+      svg.appendChild(svgEl('line', {
+        x1: lastCoord.x,
+        y1: lastCoord.y,
+        x2: bx,
+        y2: yZero,
+        stroke: 'var(--export)',
+        'stroke-width': '2.2',
+        'stroke-dasharray': '6 5'
+      }));
+      svg.appendChild(svgEl('circle', {
+        cx: bx,
+        cy: yZero,
+        r: 4.8,
+        fill: 'var(--bg-elevated)',
+        stroke: 'var(--export)',
+        'stroke-width': '2.4'
+      }));
+      svg.appendChild(svgEl('text', {
+        x: bx,
+        y: Math.max(pad.top + 12, yZero - 10),
+        'text-anchor': 'end',
+        fill: 'var(--export)',
+        'font-size': '10.5',
+        'font-weight': '700'
+      }, '0 € ca. ' + fmtShortDate(timeline.breakEvenDate)));
+    }
+
+    var defaultTip = 'Saldo aktuell: ' + fmtNum(timeline.balance, 2) + ' € (Punkt berühren für Details)';
+    var tip = createTooltip(defaultTip);
+
+    coords.forEach(function (c) {
+      if (c.pt.type === 'step' || c.pt.type === 'start') return;
+      var isPurchase = c.pt.type === 'purchase';
+      var isCredit = isPurchase && c.pt.delta > 0;
+      var dotColor = isPurchase ? (isCredit ? 'var(--export)' : 'var(--import)') : 'var(--self)';
+
+      svg.appendChild(svgEl('circle', {
+        cx: c.x,
+        cy: c.y,
+        r: isPurchase ? 4.8 : 3.5,
+        fill: dotColor,
+        stroke: 'var(--bg-elevated)',
+        'stroke-width': '1.5'
+      }));
+
+      var hit = svgEl('circle', {
+        cx: c.x,
+        cy: c.y,
+        r: 12,
+        fill: 'transparent',
+        style: 'cursor:pointer'
+      });
+      var show = function () {
+        var deltaText = (c.pt.delta >= 0 ? '+' : '') + fmtNum(c.pt.delta, 2) + ' €';
+        if (isPurchase) {
+          tip.innerHTML = '<strong>' + fmtShortDate(c.pt.date) + ' · ' + c.pt.label + '</strong>: ' +
+            '<span class="' + (isCredit ? 'val-export' : 'val-import') + '">' + deltaText + '</span> · Saldo: <strong>' + fmtNum(c.pt.balance, 2) + ' €</strong>';
+        } else {
+          tip.innerHTML = '<strong>Bis ' + fmtShortDate(c.pt.date) + '</strong>: ' +
+            '<span class="val-export">' + deltaText + '</span> · Saldo: <strong>' + fmtNum(c.pt.balance, 2) + ' €</strong>';
+        }
+      };
+      hit.addEventListener('mouseenter', show);
+      hit.addEventListener('click', show);
+      svg.appendChild(hit);
+    });
+
+    container.appendChild(svg);
+    var legendItems = [
+      { label: 'Saldo (€)', color: 'var(--self)' },
+      { label: 'Anlagenkauf', color: 'var(--import)' }
+    ];
+    if (showForecast) {
+      legendItems.push({ label: 'Prognose bis 0 €', color: 'var(--export)' });
+    }
+    container.appendChild(createLegend(legendItems));
+    container.appendChild(tip);
+  }
+
   Solar.charts = {
     renderIntervalStackedChart: renderIntervalStackedChart,
     renderMonthlyChart: renderMonthlyChart,
     renderCumulativeSavingsChart: renderCumulativeSavingsChart,
-    renderYearlyConsumptionChart: renderYearlyConsumptionChart
+    renderYearlyConsumptionChart: renderYearlyConsumptionChart,
+    renderAmortizationChart: renderAmortizationChart
   };
 })(window);

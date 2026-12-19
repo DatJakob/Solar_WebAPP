@@ -681,10 +681,27 @@ input:focus, select:focus {
 .amort-header {
   display: flex;
   justify-content: space-between;
-  align-items: baseline;
+  align-items: flex-start;
   flex-wrap: wrap;
   gap: 8px;
   margin-bottom: 10px;
+}
+
+.amort-right {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  text-align: right;
+  font-size: 0.9rem;
+}
+
+.amort-right .muted {
+  font-size: 0.78rem;
+}
+
+.amort-chart-wrap {
+  margin-top: 14px;
 }
 
 .progress-track {

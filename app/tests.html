@@ -352,6 +352,22 @@
         var resZero = calc.amortization(zeroNet, totals);
         assertEqual(resZero.invest, -50, 'Netto-Invest -50');
         assertEqual(resZero.percent, 100, 'Netto-Invest <= 0 ergibt 100% amortisiert');
+
+        var tlData = clone(seed);
+        tlData.systems[0].costEur = 600;
+        tlData.systems[2].costEur = 400;
+        var tl = calc.computeAmortizationTimeline(tlData, intervals);
+        assert(tl.hasCost === true, 'Timeline hat Kosten');
+        assertEqual(tl.totalInvest, 1000, 'Timeline totalInvest 1000');
+        assertClose(tl.balance, 397.488 - 1000, 0.01, 'Timeline Endsaldo');
+        assertEqual(tl.status, 'pending', 'Timeline Status pending');
+        assert(tl.daysRemaining > 0 && !!tl.breakEvenDate, 'Timeline Break-Even Prognose vorhanden');
+
+        var tlDone = clone(seed);
+        tlDone.systems[0].costEur = 200;
+        var tlDoneRes = calc.computeAmortizationTimeline(tlDone, intervals);
+        assertEqual(tlDoneRes.status, 'amortized', 'Timeline Status amortized bei Saldo >= 0');
+        assert(tlDoneRes.balance > 0, 'Timeline positiver Saldo');
       });
 
       test('Reines Datum YYYY-MM-DD ohne Uhrzeit', function () {
