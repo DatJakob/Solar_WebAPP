@@ -1,6 +1,7 @@
 # Solar-App – gemeinsame Spezifikation
-Layout: app/index.html, app/css/style.css, app/js/{calc.js,store.js,seed-data.js,charts.js,app.js}, app/tests.html, app/icons/*, tools/import_excel.py, README.md.
-Classic <script> tags only, global namespace: window.Solar = { calc, store, charts }. Seed: app/js/seed-data.js sets window.SOLAR_SEED. Runs directly via file://.
+Layout: public/index.html, public/css/style.css, public/js/{calc.js,store.js,seed-data.js,charts.js,app.js}, public/manifest.webmanifest, public/sw.js, public/tests.html, public/icons/*, api/{_auth.js,auth.js,data.js}, tools/import_excel.py, package.json, vercel.json, README.md.
+Classic <script> tags only, global namespace: window.Solar = { calc, store, charts }. Seed: public/js/seed-data.js sets window.SOLAR_SEED. Runs on Vercel (cloud) and directly via file:// (local).
+Details for the Vercel cloud backend and auth flow live in CLOUD_SPEC.md.
 
 ## Datenmodell (JSON, version 1)
 { "version":1,
@@ -40,7 +41,10 @@ Totals up to 2026-06-28 (last interval 2026-06-28→2026-12-18 has solar null): 
 (Excel column "Einspeisung pro Tag" had a #NAME? bug – app fixes it.)
 
 ## Storage (Solar.store)
-loadData(): localStorage "solar-data-v1" → else SOLAR_SEED. saveData(data) writes localStorage. storageMode() -> "local". exportJson(data) (download), importJson(file) -> validated data, exportCsv(intervals).
+Dual mode ("cloud" | "local"):
+- On http:/https:: checkAuth() (GET /api/auth), login(password) (POST /api/auth), logout() (DELETE /api/auth), loadData() (GET /api/data with credentials:'same-origin', cache:'no-store'; initializes empty cloud via PUT /api/data using localStorage or SOLAR_SEED; falls back to local on 503/network error; throws err.code='AUTH_REQUIRED' on 401), saveData(data) (always mirrors to localStorage + PUT /api/data in cloud mode; throws AUTH_REQUIRED on 401).
+- On file://: immediate localStorage "solar-data-v1" → else SOLAR_SEED without any /api/ requests.
+Exports: load/loadData, save/saveData, reset/resetToSeed, getSeed, checkAuth, login, logout, storageMode(), authRequired()/isAuthRequired(), isAuthenticated(), exportJson(data), importJson(file), exportCsv(intervals), validateData(raw).
 
 ## UI (German, mobile-first, light/dark)
 Tabs (2-tab layout):
