@@ -442,40 +442,6 @@
       { label: 'Einspeisung', color: 'var(--export)' }
     ]));
 
-    if (hasPhases) {
-      var phaseLegend = document.createElement('div');
-      phaseLegend.className = 'chart-phase-legend';
-      phaseSegments.forEach(function (seg) {
-        var chip = document.createElement('button');
-        chip.type = 'button';
-        chip.className = 'phase-legend-item';
-
-        var sw = document.createElement('span');
-        sw.className = 'legend-swatch';
-        sw.style.background = seg.color;
-        chip.appendChild(sw);
-
-        var code = document.createElement('strong');
-        code.textContent = 'P' + seg.num;
-        chip.appendChild(code);
-
-        chip.appendChild(document.createTextNode(' ' + seg.name));
-
-        var dateSpan = document.createElement('span');
-        dateSpan.className = 'phase-legend-date';
-        dateSpan.textContent = '(ab ' + fmtShortDate(seg.from) + ')';
-        chip.appendChild(dateSpan);
-
-        var showChipTip = function () {
-          tip.innerHTML = buildPhaseTipHtml(seg);
-        };
-        chip.addEventListener('mouseenter', showChipTip);
-        chip.addEventListener('click', showChipTip);
-        phaseLegend.appendChild(chip);
-      });
-      container.appendChild(phaseLegend);
-    }
-
     container.appendChild(tip);
   }
 

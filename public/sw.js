@@ -1,6 +1,6 @@
 'use strict';
 
-var CACHE_NAME = 'solar-tracker-static-v2';
+var CACHE_NAME = 'solar-tracker-static-v3';
 var STATIC_ASSETS = [
   '/',
   '/index.html',
