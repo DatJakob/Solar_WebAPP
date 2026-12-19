@@ -316,6 +316,15 @@
       return;
     }
 
+    var parseMs = function (iso) {
+      if (Solar.calc && typeof Solar.calc.parseDatetimeMs === 'function') {
+        var ms = Solar.calc.parseDatetimeMs(String(iso || '').slice(0, 10));
+        if (Number.isFinite(ms)) return ms;
+      }
+      var parsed = Date.parse(String(iso || '').slice(0, 10) + 'T12:00:00Z');
+      return Number.isFinite(parsed) ? parsed : 0;
+    };
+
     var points = [];
     var cum = 0;
     var minCum = 0;
@@ -323,6 +332,7 @@
     points.push({
       label: fmtShortDate(intervals[0].from),
       date: intervals[0].from,
+      ms: parseMs(intervals[0].from),
       cum: 0,
       delta: 0,
       known: true
@@ -335,6 +345,7 @@
       points.push({
         label: fmtShortDate(iv.to),
         date: iv.to,
+        ms: parseMs(iv.to),
         cum: cum,
         delta: known ? iv.savings : null,
         known: known
@@ -346,6 +357,15 @@
     var pad = { top: 18, right: 28, bottom: 42, left: 56 };
     var plotW = W - pad.left - pad.right;
     var plotH = H - pad.top - pad.bottom;
+
+    var minMs = points[0].ms;
+    var maxMs = points[points.length - 1].ms;
+    var xSpan = maxMs > minMs ? (maxMs - minMs) : 1;
+    var xOf = function (ms) {
+      return maxMs > minMs
+        ? pad.left + ((ms - minMs) / xSpan) * plotW
+        : pad.left + plotW / 2;
+    };
 
     var ticks = niceRangeTicks(minCum, maxCum, 4);
     var yMin = ticks[0];
@@ -364,11 +384,25 @@
 
     drawGridAndYAxis(svg, pad, plotW, plotH, ticks, yMax, ' €', yMin);
 
-    var n = points.length;
-    var coords = points.map(function (pt, idx) {
-      var x = pad.left + (n === 1 ? plotW / 2 : (idx / (n - 1)) * plotW);
-      var y = yOf(pt.cum);
-      return { x: x, y: y, pt: pt };
+    // Gleichmäßige, zeitproportionale X-Achsen-Beschriftungen
+    var xTickCount = 5;
+    for (var ti = 0; ti < xTickCount; ti++) {
+      var tickMs = minMs + (ti / (xTickCount - 1)) * xSpan;
+      var td = new Date(tickMs);
+      var tIso = td.getUTCFullYear() + '-' +
+        String(td.getUTCMonth() + 1).padStart(2, '0') + '-' +
+        String(td.getUTCDate()).padStart(2, '0');
+      svg.appendChild(svgEl('text', {
+        x: xOf(tickMs),
+        y: pad.top + plotH + 16,
+        'text-anchor': ti === 0 ? 'start' : ti === xTickCount - 1 ? 'end' : 'middle',
+        fill: 'var(--text-soft)',
+        'font-size': '10.5'
+      }, fmtShortDate(tIso)));
+    }
+
+    var coords = points.map(function (pt) {
+      return { x: xOf(pt.ms), y: yOf(pt.cum), pt: pt };
     });
 
     var linePath = coords.map(function (c, i) {
@@ -396,19 +430,8 @@
     }));
 
     var tip = createTooltip('Gesamtersparnis: ' + fmtNum(cum, 2) + ' € (Punkt berühren für Details)');
-    var labelStep = n > 12 ? Math.ceil(n / 8) : n > 7 ? 2 : 1;
 
     coords.forEach(function (c, idx) {
-      if (shouldShowXLabel(idx, n, labelStep)) {
-        svg.appendChild(svgEl('text', {
-          x: c.x,
-          y: pad.top + plotH + 16,
-          'text-anchor': 'middle',
-          fill: 'var(--text-soft)',
-          'font-size': '10.5'
-        }, c.pt.label));
-      }
-
       svg.appendChild(svgEl('circle', {
         cx: c.x,
         cy: c.y,
