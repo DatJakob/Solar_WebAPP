@@ -624,9 +624,12 @@
       return;
     }
 
-    var rows = list.map(function (s) {
+    var rows = list.map(function (s, idx) {
+      var rangeStr = idx === 0
+        ? fmtDate(s.from) + ' → heute'
+        : fmtDate(s.from) + ' → ' + fmtDate(list[idx - 1].from);
       return '<tr>' +
-        '<td><strong>' + escapeHtml(s.name) + '</strong><br><span class="muted">ab ' + escapeHtml(fmtDate(s.from)) + '</span></td>' +
+        '<td><strong>' + escapeHtml(s.name) + '</strong><br><span class="muted">' + escapeHtml(rangeStr) + '</span></td>' +
         '<td class="num">' + fmtNum(s.days, 0) + '</td>' +
         '<td class="num val-solar">' + (s.solarPerDay === null ? '–' : fmtNum(s.solarPerDay, 2) + ' kWh/T') + '</td>' +
         '<td class="num val-self">' + fmtPct(s.selfRate) + '</td>' +
