@@ -616,7 +616,9 @@
   function renderSystemComparison() {
     var wrap = $('system-comparison');
     if (!wrap) return;
-    var list = state.systemsAgg || [];
+    var list = (state.systemsAgg || []).slice().sort(function (a, b) {
+      return String(b.from || '').localeCompare(String(a.from || ''));
+    });
     if (!list.length) {
       wrap.innerHTML = '<div class="preview-empty">Noch keine Anlagen-Phasen ausgewertet.</div>';
       return;
