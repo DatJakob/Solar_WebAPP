@@ -100,6 +100,16 @@
           </div>
           <div id="system-comparison" class="table-scroll"></div>
         </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h3>Berechnete Intervalle</h3>
+              <p class="muted">Ausgewertete Zeiträume zwischen aufeinanderfolgenden Ablesungen</p>
+            </div>
+          </div>
+          <div id="intervals-table-wrap" class="table-scroll"></div>
+        </div>
       </section>
 
       <!-- TAB 2: VERLAUF (ERFASSEN + BEARBEITEN + SICHERUNG) -->
@@ -193,42 +203,16 @@
                 </div>
               </form>
             </div>
-
-            <div class="card card-preview" id="preview-card">
-              <div class="card-header">
-                <div>
-                  <h3>Live-Vorschau des neuen Intervalls</h3>
-                  <p id="preview-subtitle" class="muted">Werte eingeben, um das Intervall zu berechnen</p>
-                </div>
-              </div>
-              <div id="preview-content" class="preview-empty">
-                <p>Sobald Netzbezug und Einspeisung eingegeben sind, siehst du hier sofort Zeitraum, Eigenverbrauch, Autarkie und Ersparnis.</p>
-              </div>
-            </div>
           </div>
 
           <div id="section-verlauf" class="card">
-            <div class="card-header verlauf-header">
+            <div class="card-header">
               <div>
-                <h3>Verlauf &amp; Ablesungen</h3>
-                <p class="muted">Alle erfassten Zählerstände und berechneten Intervalle</p>
-              </div>
-              <div class="segmented" role="group" aria-label="Verlaufsansicht">
-                <button type="button" class="seg-btn is-active" data-verlauf-view="both">Beides</button>
-                <button type="button" class="seg-btn" data-verlauf-view="intervals">Intervalle</button>
-                <button type="button" class="seg-btn" data-verlauf-view="readings">Ablesungen</button>
+                <h3>Erfasste Zählerstände</h3>
+                <p class="muted">Alle abgelesenen Zählerstände zum Bearbeiten oder Löschen</p>
               </div>
             </div>
-
-            <div id="verlauf-intervals-section" class="verlauf-section">
-              <h4 class="section-title">Berechnete Intervalle</h4>
-              <div id="intervals-table-wrap" class="table-scroll"></div>
-            </div>
-
-            <div id="verlauf-readings-section" class="verlauf-section">
-              <h4 class="section-title">Erfasste Zählerstände</h4>
-              <div id="readings-table-wrap" class="table-scroll"></div>
-            </div>
+            <div id="readings-table-wrap" class="table-scroll"></div>
           </div>
 
           <div id="section-systems" class="card">

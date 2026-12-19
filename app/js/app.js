@@ -11,7 +11,6 @@
     monthlyAgg: [],
     amort: null,
     activeTab: 'uebersicht',
-    verlaufView: 'both',
     toastTimer: null
   };
 
@@ -384,16 +383,11 @@
   function updateErfassenPreview() {
     var parsed = parseDraftFromForm();
     var msgWrap = $('form-messages');
-    var prevWrap = $('preview-content');
-    var prevSub = $('preview-subtitle');
     var saveBtn = $('btn-save-reading');
 
     msgWrap.innerHTML = '';
 
     if (parsed.rawEmpty) {
-      prevSub.textContent = 'Werte eingeben, um das Intervall zu berechnen';
-      prevWrap.className = 'preview-empty';
-      prevWrap.innerHTML = '<p>Sobald Netzbezug und Einspeisung eingegeben sind, siehst du hier sofort Zeitraum, Eigenverbrauch, Autarkie und Ersparnis.</p>';
       saveBtn.disabled = false;
       return;
     }
@@ -405,17 +399,11 @@
         d.textContent = err;
         msgWrap.appendChild(d);
       });
-      prevSub.textContent = 'Bitte Eingaben prüfen';
-      prevWrap.className = 'preview-empty';
-      prevWrap.innerHTML = '<p>Vorschau verfügbar, sobald gültige Zahlen eingetragen sind.</p>';
       saveBtn.disabled = true;
       return;
     }
 
     if (!parsed.hasRequiredInputs) {
-      prevSub.textContent = 'Netzbezug und Einspeisung eingeben';
-      prevWrap.className = 'preview-empty';
-      prevWrap.innerHTML = '<p>Für die Vorschau werden beide Zählerstände (Netzbezug &amp; Einspeisung) benötigt.</p>';
       saveBtn.disabled = false;
       return;
     }
@@ -440,34 +428,6 @@
     });
 
     saveBtn.disabled = errors.length > 0;
-
-    var iv = prevRes && prevRes.interval;
-    if (!iv) {
-      prevSub.textContent = 'Erste Ablesung (noch kein Intervall)';
-      prevWrap.className = 'preview-empty';
-      prevWrap.innerHTML = '<p>Dies ist die erste Ablesung – ab der zweiten Ablesung werden Verbrauch, Autarkie und Ersparnis berechnet.</p>';
-      return;
-    }
-
-    prevSub.textContent = 'Zeitraum: ' + fmtDate(iv.from) + ' → ' + fmtDate(iv.to) + ' (' + fmtIntOrDec(iv.days) + ' Tage) · ' + (iv.systemName || '');
-    prevWrap.className = 'preview-metrics';
-    prevWrap.innerHTML =
-      metricBox('Netzbezug', '+' + fmtKwh(iv.gridImport, 1), fmtNum(iv.perDay && iv.perDay.gridImport, 2) + ' kWh/Tag', 'val-import') +
-      metricBox('Einspeisung', '+' + fmtKwh(iv.gridExport, 1), fmtNum(iv.perDay && iv.perDay.gridExport, 2) + ' kWh/Tag', 'val-export') +
-      metricBox('Solarertrag', iv.solar === null ? 'unbekannt' : fmtKwh(iv.solar, 1), iv.solar === null ? 'Shelly leer' : fmtNum(iv.perDay && iv.perDay.solar, 2) + ' kWh/Tag', 'val-solar') +
-      metricBox('Eigenverbrauch', iv.selfConsumption === null ? '–' : fmtKwh(iv.selfConsumption, 1), 'Quote: ' + fmtPct(iv.selfRate), 'val-self') +
-      metricBox('Hausverbrauch', iv.houseConsumption === null ? '–' : fmtKwh(iv.houseConsumption, 1), fmtNum(iv.perDay && iv.perDay.houseConsumption, 2) + ' kWh/Tag', '') +
-      metricBox('Autarkie', fmtPct(iv.autarky), 'Selbstversorgung', 'val-self') +
-      metricBox('Ersparnis', fmtEur(iv.savings), fmtNum(iv.perDay && iv.perDay.savings, 2) + ' €/Tag', 'val-export') +
-      metricBox('Zeitraum', fmtIntOrDec(iv.days) + ' Tage', fmtDate(iv.from) + ' → ' + fmtDate(iv.to), '');
-  }
-
-  function metricBox(label, value, sub, valClass) {
-    return '<div class="metric-box">' +
-      '<div class="metric-box-label">' + escapeHtml(label) + '</div>' +
-      '<div class="metric-box-val ' + (valClass || '') + '">' + escapeHtml(value) + '</div>' +
-      '<div class="metric-box-sub">' + escapeHtml(sub) + '</div>' +
-    '</div>';
   }
 
   function handleSaveReading() {
@@ -551,6 +511,7 @@
     }
 
     renderSystemComparison();
+    renderIntervalsTable();
   }
 
   function kpiCard(label, value, sub, cls) {
@@ -653,28 +614,9 @@
         }
       });
     });
-
-    document.querySelectorAll('[data-verlauf-view]').forEach(function (btn) {
-      btn.addEventListener('click', function () {
-        state.verlaufView = btn.getAttribute('data-verlauf-view');
-        document.querySelectorAll('[data-verlauf-view]').forEach(function (b) {
-          b.classList.toggle('is-active', b === btn);
-        });
-        updateVerlaufVisibility();
-      });
-    });
-  }
-
-  function updateVerlaufVisibility() {
-    var ivSec = $('verlauf-intervals-section');
-    var rdSec = $('verlauf-readings-section');
-    if (ivSec) ivSec.hidden = state.verlaufView === 'readings';
-    if (rdSec) rdSec.hidden = state.verlaufView === 'intervals';
   }
 
   function renderVerlauf() {
-    updateVerlaufVisibility();
-    renderIntervalsTable();
     renderReadingsTable();
   }
 

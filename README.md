@@ -4,8 +4,8 @@ Eine kompakte, mobilfreundliche Web-App zur Erfassung und Auswertung von Stromz�
 
 ## Funktionen
 
-- **Übersicht & Diagramme (`Übersicht`, Startseite)**: Kennzahlen-Karten (Ersparnis gesamt, Eigenverbrauchsquote, Autarkie, Solarertrag, Ø Verbrauch/Tag, Tage seit letzter Ablesung), Amortisationsfortschritt, interaktive SVG-Diagramme (kWh/Tag pro Intervall, Monatswerte, kumulierte Ersparnis, historischer Jahresverbrauch) sowie ein Vergleich der Anlagen-Phasen.
-- **Verlauf & Bearbeitung (`Verlauf`)**: Alles zum Eintragen und Pflegen an einem Ort – **Erfassen** (Ablesedatum ohne Uhrzeit, gültiger Zeitraum seit der letzten Ablesung, 3 Eingabefelder, Live-Vorschau), **Ablesungen & Intervalle** (Bearbeiten/Löschen), **Anlagen-Phasen & Kostenpunkte** (inkl. negativer Beträge z. B. für Förderung), **Stromtarife**, **Jahresverbrauch** sowie **Daten & Sicherung** (JSON-Export/Import, CSV-Export, Reset).
+- **Übersicht & Diagramme (`Übersicht`, Startseite)**: Kennzahlen-Karten (Ersparnis gesamt, Eigenverbrauchsquote, Autarkie, Solarertrag, Ø Verbrauch/Tag, Tage seit letzter Ablesung), Amortisationsfortschritt, interaktive SVG-Diagramme (kWh/Tag pro Intervall, Monatswerte, kumulierte Ersparnis, historischer Jahresverbrauch), der Vergleich der Anlagen-Phasen sowie ganz unten die Tabelle der **berechneten Intervalle**.
+- **Verlauf & Bearbeitung (`Verlauf`)**: Alles zum Eintragen und Ändern an einem Ort – **Neue Ablesung erfassen** (Ablesedatum ohne Uhrzeit, gültiger Zeitraum seit der letzten Ablesung, 3 Eingabefelder), **Erfasste Zählerstände** (Bearbeiten/Löschen), **Anlagen-Phasen & Kostenpunkte** (inkl. negativer Beträge z. B. für Förderung), **Stromtarife**, **Jahresverbrauch** sowie **Daten & Sicherung** (JSON-Export/Import, CSV-Export, Reset).
 
 ## Schnellstart (ohne Server, direkt am PC)
 

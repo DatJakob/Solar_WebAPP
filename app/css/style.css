@@ -518,6 +518,7 @@ input:focus, select:focus {
 }
 
 .field-meter {
+  min-width: 0;
   padding: 12px;
   border-radius: var(--radius-sm);
   background: var(--bg-subtle);
@@ -880,6 +881,11 @@ table.data-table {
   display: flex;
   flex-direction: column;
   gap: 14px;
+  min-width: 0;
+}
+
+.verlauf-stack > * {
+  min-width: 0;
 }
 
 .verlauf-stack > .card {
@@ -1129,15 +1135,6 @@ table.data-table {
 }
 
 @media (min-width: 920px) {
-  .erfassen-layout {
-    grid-template-columns: 1.2fr 0.8fr;
-    align-items: start;
-  }
-
-  .erfassen-layout .number-inputs-grid {
-    grid-template-columns: 1fr;
-  }
-
   .kpi-grid {
     grid-template-columns: repeat(6, 1fr);
   }
