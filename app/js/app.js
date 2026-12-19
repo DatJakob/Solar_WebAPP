@@ -698,7 +698,6 @@
         '<td class="num val-import">' + fmtIntOrDec(r.gridImportKwh) + ' kWh</td>' +
         '<td class="num val-export">' + fmtIntOrDec(r.gridExportKwh) + ' kWh</td>' +
         '<td class="num val-solar">' + (r.shellyKwh === null || r.shellyKwh === undefined ? '–' : fmtIntOrDec(r.shellyKwh) + ' kWh') + '</td>' +
-        '<td>' + escapeHtml(r.note || '–') + '</td>' +
         '<td class="row-actions">' +
           '<button type="button" class="btn btn-secondary btn-sm" data-edit-reading="' + escapeHtml(r.id) + '">Bearbeiten</button>' +
           '<button type="button" class="btn btn-danger-outline btn-sm" data-delete-reading="' + escapeHtml(r.id) + '">Löschen</button>' +
@@ -714,7 +713,6 @@
           '<th class="num">Netzbezug</th>' +
           '<th class="num">Einspeisung</th>' +
           '<th class="num">Shelly</th>' +
-          '<th>Notiz</th>' +
           '<th class="num">Aktionen</th>' +
         '</tr></thead>' +
         '<tbody>' + rows + '</tbody>' +
@@ -747,8 +745,6 @@
           '<input id="edit-exp" type="text" inputmode="decimal" value="' + escapeHtml(String(reading.gridExportKwh)) + '" required></label>' +
         '<label class="field"><span class="field-label">Solarertrag Shelly (kWh, leer = unbekannt)</span>' +
           '<input id="edit-sh" type="text" inputmode="decimal" value="' + escapeHtml(reading.shellyKwh === null || reading.shellyKwh === undefined ? '' : String(reading.shellyKwh)) + '"></label>' +
-        '<label class="field"><span class="field-label">Notiz</span>' +
-          '<input id="edit-note" type="text" maxlength="140" value="' + escapeHtml(reading.note || '') + '"></label>' +
         '<div id="modal-reading-msgs" class="messages-stack"></div>' +
         '<div class="modal-actions">' +
           '<button type="button" class="btn btn-ghost" id="modal-cancel">Abbrechen</button>' +
@@ -765,7 +761,6 @@
       var exp = Solar.calc.parseNumber($('edit-exp').value);
       var rawSh = ($('edit-sh').value || '').trim();
       var sh = rawSh === '' ? null : Solar.calc.parseNumber(rawSh);
-      var note = ($('edit-note').value || '').trim();
 
       var msgs = $('modal-reading-msgs');
       msgs.innerHTML = '';
@@ -781,7 +776,7 @@
         gridImportKwh: imp,
         gridExportKwh: exp,
         shellyKwh: sh,
-        note: note
+        note: reading.note || ''
       };
 
       var res = Solar.calc.validateReading(state.data, candidate);
