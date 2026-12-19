@@ -11,6 +11,7 @@
     monthlyAgg: [],
     amort: null,
     activeTab: 'uebersicht',
+    showMonthlyPhases: true,
     toastTimer: null,
     authRequired: false,
     authenticated: true
@@ -744,6 +745,33 @@
     });
   }
 
+  function renderMonthlyChartView() {
+    if (!Solar.charts || !state.data) return;
+    Solar.charts.renderMonthlyChart($('chart-monthly'), state.monthlyAgg, {
+      systems: state.data.systems || [],
+      showSystems: state.showMonthlyPhases
+    });
+  }
+
+  function initMonthlyPhaseToggle() {
+    var saved = null;
+    try {
+      saved = global.localStorage.getItem('solar-monthly-phases');
+    } catch (_err) { /* ignore */ }
+    state.showMonthlyPhases = saved !== '0';
+
+    var toggle = $('toggle-monthly-phases');
+    if (!toggle) return;
+    toggle.checked = state.showMonthlyPhases;
+    toggle.addEventListener('change', function () {
+      state.showMonthlyPhases = Boolean(this.checked);
+      try {
+        global.localStorage.setItem('solar-monthly-phases', state.showMonthlyPhases ? '1' : '0');
+      } catch (_err) { /* ignore */ }
+      renderMonthlyChartView();
+    });
+  }
+
   function renderUebersicht() {
     renderEstimateBar();
     var estCfg = getEstimateConfig(state.data);
@@ -776,7 +804,7 @@
     renderAmortization();
 
     if (Solar.charts) {
-      Solar.charts.renderMonthlyChart($('chart-monthly'), state.monthlyAgg);
+      renderMonthlyChartView();
       Solar.charts.renderCumulativeSavingsChart($('chart-savings'), state.intervals);
       Solar.charts.renderYearlyConsumptionChart($('chart-yearly'), state.data.yearlyConsumption);
     }
@@ -1633,6 +1661,7 @@
   function boot() {
     initPwa();
     initTheme();
+    initMonthlyPhaseToggle();
     initTabs();
     initErfassen();
     initVerlauf();

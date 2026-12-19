@@ -5,6 +5,100 @@
 
   var SVG_NS = 'http://www.w3.org/2000/svg';
 
+  var PHASE_COLORS = [
+    '#8b5cf6', '#06b6d4', '#f59e0b', '#ec4899', '#14b8a6', '#6366f1', '#84cc16'
+  ];
+
+  function escapeHtml(str) {
+    return String(str === null || str === undefined ? '' : str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  function sortValidSystems(systems) {
+    if (!Array.isArray(systems)) return [];
+    return systems.filter(function (s) {
+      return s && typeof s.from === 'string' && /^\d{4}-\d{2}-\d{2}/.test(s.from);
+    }).slice().sort(function (a, b) {
+      return String(a.from).slice(0, 10).localeCompare(String(b.from).slice(0, 10));
+    });
+  }
+
+  function daysInIsoMonth(key) {
+    if (!key) return 30;
+    var p = key.split('-');
+    if (p.length !== 2) return 30;
+    var y = parseInt(p[0], 10);
+    var m = parseInt(p[1], 10);
+    if (!y || !m) return 30;
+    return new Date(Date.UTC(y, m, 0)).getUTCDate() || 30;
+  }
+
+  function dateToMonthlyX(isoDate, monthly, padLeft, slotW, plotW) {
+    if (!isoDate || !monthly || !monthly.length) return padLeft;
+    var dStr = String(isoDate).slice(0, 10);
+    var mKey = dStr.slice(0, 7);
+    var day = parseInt(dStr.slice(8, 10), 10) || 1;
+    var firstKey = monthly[0].key;
+    var lastKey = monthly[monthly.length - 1].key;
+    if (mKey < firstKey) return padLeft;
+    if (mKey > lastKey) return padLeft + plotW;
+    for (var i = 0; i < monthly.length; i++) {
+      if (monthly[i].key === mKey) {
+        var dim = daysInIsoMonth(mKey);
+        var frac = Math.max(0, Math.min(1, (day - 1) / dim));
+        return padLeft + (i + frac) * slotW;
+      }
+      if (monthly[i].key > mKey) {
+        return padLeft + i * slotW;
+      }
+    }
+    return padLeft + plotW;
+  }
+
+  function buildMonthlyPhaseSegments(monthly, systems, padLeft, slotW, plotW) {
+    if (!monthly || !monthly.length) return [];
+    var sorted = sortValidSystems(systems);
+    if (!sorted.length) return [];
+    var segs = [];
+    for (var i = 0; i < sorted.length; i++) {
+      var s = sorted[i];
+      var next = i + 1 < sorted.length ? sorted[i + 1] : null;
+      var from = String(s.from).slice(0, 10);
+      var to = next ? String(next.from).slice(0, 10) : null;
+      var x1 = dateToMonthlyX(from, monthly, padLeft, slotW, plotW);
+      var x2 = to ? dateToMonthlyX(to, monthly, padLeft, slotW, plotW) : (padLeft + plotW);
+      var clampedX1 = Math.max(padLeft, Math.min(padLeft + plotW, x1));
+      var clampedX2 = Math.max(padLeft, Math.min(padLeft + plotW, x2));
+      if (clampedX2 <= clampedX1 + 0.5) continue;
+      segs.push({
+        num: i + 1,
+        id: s.id || ('p-' + (i + 1)),
+        name: s.name || ('Phase ' + (i + 1)),
+        from: from,
+        to: to,
+        x1: clampedX1,
+        x2: clampedX2,
+        color: PHASE_COLORS[i % PHASE_COLORS.length]
+      });
+    }
+    return segs;
+  }
+
+  function buildPhaseTipHtml(seg) {
+    var range = 'ab ' + fmtShortDate(seg.from) + ' → ' + (seg.to ? fmtShortDate(seg.to) : 'heute');
+    return '<span class="tip-phase"><span class="legend-swatch" style="background:' + seg.color + '"></span>' +
+      '<strong>Phase ' + seg.num + ': ' + escapeHtml(seg.name) + '</strong></span> (' + range + ')';
+  }
+
+  function truncateSvgText(text, maxChars) {
+    var s = String(text || '');
+    if (s.length <= maxChars) return s;
+    return s.slice(0, Math.max(1, maxChars - 1)).trim() + '…';
+  }
+
   function svgEl(tag, attrs, text) {
     var el = document.createElementNS(SVG_NS, tag);
     if (attrs) {
@@ -152,9 +246,15 @@
     }
 
     var W = 560;
-    var H = 250;
-    var pad = { top: 14, right: 12, bottom: 42, left: 46 };
-    var plotW = W - pad.left - pad.right;
+    var hasPhaseBuilder = typeof opts.buildPhaseSegments === 'function';
+    var basePad = { top: hasPhaseBuilder ? 36 : 14, right: 12, bottom: 42, left: 46 };
+    var plotW = W - basePad.left - basePad.right;
+    var n = rows.length;
+    var slotW = plotW / n;
+    var phaseSegments = hasPhaseBuilder ? opts.buildPhaseSegments(basePad.left, slotW, plotW) : [];
+    var hasPhases = phaseSegments.length > 0;
+    var H = hasPhases ? 274 : 250;
+    var pad = { top: hasPhases ? 36 : 14, right: 12, bottom: 42, left: 46 };
     var plotH = H - pad.top - pad.bottom;
 
     var maxSum = 0;
@@ -173,11 +273,38 @@
       'aria-label': opts.ariaLabel || 'Diagramm'
     });
 
+    var tip = createTooltip(opts.defaultTip);
+
+    if (hasPhases) {
+      var phaseBgGroup = svgEl('g', { 'aria-hidden': 'true' });
+      phaseSegments.forEach(function (seg) {
+        var segW = seg.x2 - seg.x1;
+        phaseBgGroup.appendChild(svgEl('rect', {
+          x: seg.x1,
+          y: pad.top,
+          width: segW,
+          height: plotH,
+          fill: seg.color,
+          'fill-opacity': '0.09'
+        }));
+        if (seg.x1 > pad.left + 1) {
+          phaseBgGroup.appendChild(svgEl('line', {
+            x1: seg.x1,
+            y1: pad.top - 4,
+            x2: seg.x1,
+            y2: pad.top + plotH,
+            stroke: seg.color,
+            'stroke-opacity': '0.65',
+            'stroke-width': '1.25',
+            'stroke-dasharray': '3 3'
+          }));
+        }
+      });
+      svg.appendChild(phaseBgGroup);
+    }
+
     drawGridAndYAxis(svg, pad, plotW, plotH, ticks, yMax, '');
 
-    var tip = createTooltip(opts.defaultTip);
-    var n = rows.length;
-    var slotW = plotW / n;
     var barW = Math.max(8, Math.min(38, slotW * 0.66));
     var labelStep = n > 14 ? Math.ceil(n / 10) : n > 8 ? 2 : 1;
 
@@ -245,12 +372,110 @@
     });
 
     svg.appendChild(barsGroup);
+
+    if (hasPhases) {
+      var ribbonGroup = svgEl('g');
+      phaseSegments.forEach(function (seg) {
+        var segW = seg.x2 - seg.x1;
+        var rx = seg.x1 + 0.75;
+        var rw = Math.max(2, segW - 1.5);
+        var cx = seg.x1 + segW / 2;
+
+        ribbonGroup.appendChild(svgEl('rect', {
+          x: rx,
+          y: 6,
+          width: rw,
+          height: 18,
+          rx: 4,
+          fill: seg.color,
+          'fill-opacity': '0.2',
+          stroke: seg.color,
+          'stroke-opacity': '0.55',
+          'stroke-width': '1'
+        }));
+
+        if (segW >= 64) {
+          var maxChars = Math.max(4, Math.floor((segW - 12) / 5.4));
+          ribbonGroup.appendChild(svgEl('text', {
+            x: cx,
+            y: 18.5,
+            'text-anchor': 'middle',
+            fill: 'var(--text)',
+            'font-size': '9.5',
+            'font-weight': '600'
+          }, truncateSvgText('P' + seg.num + ' · ' + seg.name, maxChars)));
+        } else if (segW >= 22) {
+          ribbonGroup.appendChild(svgEl('text', {
+            x: cx,
+            y: 18.5,
+            'text-anchor': 'middle',
+            fill: 'var(--text)',
+            'font-size': '9.5',
+            'font-weight': '600'
+          }, 'P' + seg.num));
+        }
+
+        var hitW = Math.max(12, segW);
+        var hitX = Math.max(pad.left, Math.min(pad.left + plotW - hitW, cx - hitW / 2));
+        var phaseHit = svgEl('rect', {
+          x: hitX,
+          y: 2,
+          width: hitW,
+          height: 26,
+          fill: 'transparent',
+          style: 'cursor:pointer'
+        });
+        var showPhaseTip = function () {
+          tip.innerHTML = buildPhaseTipHtml(seg);
+        };
+        phaseHit.addEventListener('mouseenter', showPhaseTip);
+        phaseHit.addEventListener('click', showPhaseTip);
+        ribbonGroup.appendChild(phaseHit);
+      });
+      svg.appendChild(ribbonGroup);
+    }
+
     container.appendChild(svg);
     container.appendChild(createLegend([
       { label: 'Eigenverbrauch', color: 'var(--self)' },
       { label: 'Netzbezug', color: 'var(--import)' },
       { label: 'Einspeisung', color: 'var(--export)' }
     ]));
+
+    if (hasPhases) {
+      var phaseLegend = document.createElement('div');
+      phaseLegend.className = 'chart-phase-legend';
+      phaseSegments.forEach(function (seg) {
+        var chip = document.createElement('button');
+        chip.type = 'button';
+        chip.className = 'phase-legend-item';
+
+        var sw = document.createElement('span');
+        sw.className = 'legend-swatch';
+        sw.style.background = seg.color;
+        chip.appendChild(sw);
+
+        var code = document.createElement('strong');
+        code.textContent = 'P' + seg.num;
+        chip.appendChild(code);
+
+        chip.appendChild(document.createTextNode(' ' + seg.name));
+
+        var dateSpan = document.createElement('span');
+        dateSpan.className = 'phase-legend-date';
+        dateSpan.textContent = '(ab ' + fmtShortDate(seg.from) + ')';
+        chip.appendChild(dateSpan);
+
+        var showChipTip = function () {
+          tip.innerHTML = buildPhaseTipHtml(seg);
+        };
+        chip.addEventListener('mouseenter', showChipTip);
+        chip.addEventListener('click', showChipTip);
+        phaseLegend.appendChild(chip);
+      });
+      container.appendChild(phaseLegend);
+    }
+
     container.appendChild(tip);
   }
 
@@ -283,15 +508,48 @@
     });
   }
 
-  function renderMonthlyChart(container, monthly) {
+  function renderMonthlyChart(container, monthly, opts) {
+    var showSystems = Boolean(opts && opts.showSystems);
+    var systems = (opts && Array.isArray(opts.systems)) ? opts.systems : [];
+    var sortedSystems = showSystems ? sortValidSystems(systems) : [];
+
     var rows = (monthly || []).map(function (m) {
       var solarUnknown = m.solar === null || m.solar === undefined;
+      var phaseNote = '';
+      if (sortedSystems.length) {
+        var monthStart = m.key + '-01';
+        var monthEnd = m.key + '-' + String(daysInIsoMonth(m.key)).padStart(2, '0');
+        var active = [];
+        for (var i = 0; i < sortedSystems.length; i++) {
+          var s = sortedSystems[i];
+          var next = i + 1 < sortedSystems.length ? sortedSystems[i + 1] : null;
+          var sFrom = String(s.from).slice(0, 10);
+          var sTo = next ? String(next.from).slice(0, 10) : null;
+          if (sFrom <= monthEnd && (!sTo || sTo > monthStart)) {
+            active.push({
+              num: i + 1,
+              name: s.name || ('Phase ' + (i + 1)),
+              from: sFrom,
+              color: PHASE_COLORS[i % PHASE_COLORS.length]
+            });
+          }
+        }
+        if (active.length === 1) {
+          phaseNote = ' · <span class="tip-phase"><span class="legend-swatch" style="background:' + active[0].color + '"></span>P' + active[0].num + ': ' + escapeHtml(active[0].name) + '</span>';
+        } else if (active.length > 1) {
+          var first = active[0];
+          var last = active[active.length - 1];
+          phaseNote = ' · <span class="tip-phase">Wechsel: P' + first.num + ' → P' + last.num + ' (ab ' + fmtShortDate(last.from) + ': ' + escapeHtml(last.name) + ')</span>';
+        }
+      }
+
       var tipHtml = '<strong>' + m.key + '</strong> (' + fmtNum(m.days, 0) + ' T): ' +
         '<span class="val-self">Eigen ' + fmtNum(m.selfConsumption, 1) + '</span> · ' +
         '<span class="val-import">Netz ' + fmtNum(m.gridImport, 1) + '</span> · ' +
         '<span class="val-export">Einsp. ' + fmtNum(m.gridExport, 1) + '</span> · ' +
         '<span class="val-solar">Solar ' + (solarUnknown ? '–' : fmtNum(m.solar, 1)) + '</span> kWh' +
-        (m.savings !== null && m.savings !== undefined ? ' · <strong>' + fmtNum(m.savings, 2) + ' €</strong>' : '');
+        (m.savings !== null && m.savings !== undefined ? ' · <strong>' + fmtNum(m.savings, 2) + ' €</strong>' : '') +
+        phaseNote;
       return {
         label: fmtMonthLabel(m.key),
         self: m.selfConsumption || 0,
@@ -302,11 +560,18 @@
       };
     });
 
-    renderStackedBars(container, rows, {
+    var barOpts = {
       ariaLabel: 'Monatswerte gestapelt in kWh',
       emptyText: 'Keine Monatsdaten vorhanden.',
       defaultTip: 'Einen Monat berühren, um anteilige Monatswerte zu sehen.'
-    });
+    };
+    if (sortedSystems.length) {
+      barOpts.buildPhaseSegments = function (padLeft, slotW, plotW) {
+        return buildMonthlyPhaseSegments(monthly, systems, padLeft, slotW, plotW);
+      };
+    }
+
+    renderStackedBars(container, rows, barOpts);
   }
 
   function renderCumulativeSavingsChart(container, intervals) {
