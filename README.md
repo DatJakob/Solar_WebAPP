@@ -8,19 +8,22 @@ Eine kompakte, mobilfreundliche Web-App (PWA) zur Erfassung und Auswertung von S
 - **Verlauf & Bearbeitung (`Verlauf`)**: Alles zum Eintragen und Ändern an einem Ort – **Neue Ablesung erfassen** (Ablesedatum ohne Uhrzeit, gültiger Zeitraum seit der letzten Ablesung, 3 Eingabefelder mit dynamischen Platzhaltern), **Erfasste Zählerstände** (Bearbeiten/Löschen), **Anlagen-Phasen & Kostenpunkte** (inkl. negativer Beträge z. B. für Förderung), **Stromtarife**, **Jahresverbrauch** sowie **Daten & Sicherung** (JSON-Export/Import, CSV-Export, Reset).
 - **Cloud-Synchronisation & Offline-Fallback**: Das Status-Badge oben rechts zeigt **`Cloud`** (Vercel Blob) bzw. **`Lokal`** (`localStorage`). Jede Cloud-Speicherung wird zusätzlich lokal gecacht und auf Server-Seite automatisch einmal täglich als Backup unter `backups/solar-data-YYYY-MM-DD.json` im privaten Blob Store gesichert.
 
-## Cloud-Betrieb (Vercel + Private Blob, Branch `vercel-cloud`)
+## Cloud-Betrieb (Vercel + Private Blob)
 
-Dieser Branch **`vercel-cloud`** enthält die Cloud-Version. Der Branch **`main`** bleibt als lokale, serverlose HTML-Version unberührt.
+Live-URL: **https://solar-tracker-nu.vercel.app**
 
 ### Einrichtung auf Vercel
 
-1. Repository mit Vercel verbinden (Branch `vercel-cloud`). Es ist **kein Build-Befehl** nötig (`public/` wird statisch ausgeliefert, `api/` läuft als Node.js Functions auf Fluid Compute in `fra1`).
+1. Repository mit Vercel verbinden (Branch `main`). Es ist **kein Build-Befehl** nötig (`public/` wird statisch ausgeliefert, `api/` läuft als Node.js Functions auf Fluid Compute in `fra1`).
 2. Im Vercel-Projekt einen **privaten Vercel Blob Store** (`access: "private"`, Region `fra1`, z. B. `solar-tracker-data`) anlegen und mit dem Projekt verbinden. Dadurch wird `BLOB_READ_WRITE_TOKEN` automatisch gesetzt.
-3. Optional Passwortschutz aktivieren:
+3. Passwortschutz aktivieren:
    - In den Vercel-Umgebungsvariablen **`APP_PASSWORD`** setzen (und bei Bedarf zusätzlich `SESSION_SECRET`; ohne `SESSION_SECRET` wird `APP_PASSWORD` für die HMAC-Signatur genutzt).
+   - Danach ein **Redeploy** auslösen, damit die neue Variable aktiv wird.
    - Bei gesetztem `APP_PASSWORD` erscheint beim Öffnen ein dezentes Anmelde-Overlay und oben rechts der Button **Abmelden** (HttpOnly-Cookie, 90 Tage gültig).
    - Ist `APP_PASSWORD` nicht gesetzt, ist die App direkt ohne Anmeldung nutzbar.
 4. Beim allerersten Start mit noch leerem Blob Store initialisiert die App die Cloud automatisch mit den lokalen Browser-Daten (falls vorhanden) oder den Excel-Startdaten (`public/js/seed-data.js`).
+
+> Hinweis: Die letzte rein lokale HTML-Version vor der Vercel-Cloud-Migration ist als Git-Tag `v0.9.0-local` archiviert.
 
 ### Vorhandene lokale Daten übernehmen (2-Klick-JSON-Import)
 
@@ -59,8 +62,6 @@ Die Rechenlogik (`public/js/calc.js`) wird in `public/tests.html` gegen alle Kon
 ├── vercel.json               # Fluid Compute, Region fra1, no-store für /api/*
 ├── README.md
 ├── SPEC.md
-├── CLOUD_SPEC.md
-├── Solar.xlsx / Solar_V2.xlsx / Solar_V3.xlsx
 ├── api/
 │   ├── _auth.js              # HMAC-Session-Cookie & timing-safe Passwortprüfung
 │   ├── auth.js               # GET/POST/DELETE /api/auth
