@@ -510,7 +510,6 @@
     renderAmortization();
 
     if (Solar.charts) {
-      Solar.charts.renderIntervalStackedChart($('chart-intervals'), state.intervals);
       Solar.charts.renderMonthlyChart($('chart-monthly'), state.monthlyAgg);
       Solar.charts.renderCumulativeSavingsChart($('chart-savings'), state.intervals);
       Solar.charts.renderYearlyConsumptionChart($('chart-yearly'), state.data.yearlyConsumption);

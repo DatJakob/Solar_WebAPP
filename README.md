@@ -4,7 +4,7 @@ Eine kompakte, mobilfreundliche Web-App zur Erfassung und Auswertung von Stromz�
 
 ## Funktionen
 
-- **Übersicht & Diagramme (`Übersicht`, Startseite)**: Kennzahlen-Karten (Ersparnis gesamt, Eigenverbrauchsquote, Autarkie, Solarertrag, Ø Verbrauch/Tag, Tage seit letzter Ablesung), Amortisationsfortschritt, interaktive SVG-Diagramme (kWh/Tag pro Intervall, Monatswerte, kumulierte Ersparnis, historischer Jahresverbrauch), der Vergleich der Anlagen-Phasen sowie ganz unten die Tabelle der **berechneten Intervalle**.
+- **Übersicht & Diagramme (`Übersicht`, Startseite)**: Kennzahlen-Karten (Ersparnis gesamt, Eigenverbrauchsquote, Autarkie, Solarertrag, Ø Verbrauch/Tag, Tage seit letzter Ablesung), Amortisationsfortschritt, interaktive SVG-Diagramme (Monatswerte, kumulierte Ersparnis, historischer Jahresverbrauch), der Vergleich der Anlagen-Phasen sowie ganz unten die Tabelle der **berechneten Intervalle**.
 - **Verlauf & Bearbeitung (`Verlauf`)**: Alles zum Eintragen und Ändern an einem Ort – **Neue Ablesung erfassen** (Ablesedatum ohne Uhrzeit, gültiger Zeitraum seit der letzten Ablesung, 3 Eingabefelder), **Erfasste Zählerstände** (Bearbeiten/Löschen), **Anlagen-Phasen & Kostenpunkte** (inkl. negativer Beträge z. B. für Förderung), **Stromtarife**, **Jahresverbrauch** sowie **Daten & Sicherung** (JSON-Export/Import, CSV-Export, Reset).
 
 ## Schnellstart (ohne Server, direkt am PC)
