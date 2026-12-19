@@ -1,5 +1,5 @@
 # Solar-App – gemeinsame Spezifikation
-Layout: public/index.html, public/css/style.css, public/js/{calc.js,store.js,seed-data.js,charts.js,app.js}, public/manifest.webmanifest, public/sw.js, public/tests.html, public/icons/*, api/{_auth.js,auth.js,data.js}, tools/import_excel.py, package.json, vercel.json, README.md.
+Layout: public/index.html, public/css/style.css, public/js/{calc.js,store.js,seed-data.js,charts.js,app.js}, public/manifest.webmanifest, public/sw.js, public/tests.html, public/icons/*, api/{_auth.js,auth.js,data.js}, package.json, vercel.json, README.md.
 Classic <script> tags only, global namespace: window.Solar = { calc, store, charts }. Seed: public/js/seed-data.js sets window.SOLAR_SEED. Runs on Vercel (cloud) and directly via file:// (local).
 
 ## Datenmodell (JSON, version 1)
@@ -40,7 +40,7 @@ Totals up to 2026-06-28 (last interval 2026-06-28→2026-12-18 has solar null): 
 (Excel column "Einspeisung pro Tag" had a #NAME? bug – app fixes it.)
 
 ## Backend & Auth (Vercel)
-- `vercel.json`: Node.js Fluid Compute (`fluid: true`), Region `fra1`, `excludeFiles: "{public,tools}/**"` for `api/**`, `Cache-Control: no-store` on `/api/*`.
+- `vercel.json`: Node.js Fluid Compute (`fluid: true`), Region `fra1`, `excludeFiles: "public/**"` for `api/**`, `Cache-Control: no-store` on `/api/*`.
 - `api/_auth.js`: HMAC-SHA256 session cookie `solar_auth` (90 days / `Max-Age=7776000`, `HttpOnly; SameSite=Lax; Path=/`, `+ Secure` on Vercel/HTTPS), timing-safe password and signature checks via `APP_PASSWORD` (optional `SESSION_SECRET`).
 - `api/auth.js`: `GET` → `{ authRequired, authenticated }`, `POST` `{ password }` → sets cookie (or `401`), `DELETE` → clears cookie.
 - `api/data.js`: Auth-gated (`401 AUTH_REQUIRED`) `GET`/`PUT` against Private Vercel Blob (`solar-data.json`, `access: 'private'`, `useCache: false`, `allowOverwrite: true`) plus best-effort daily backup `backups/solar-data-YYYY-MM-DD.json`. Returns `503` if `BLOB_READ_WRITE_TOKEN` is missing, `400` on invalid payload.

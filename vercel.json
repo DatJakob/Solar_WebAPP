@@ -4,7 +4,7 @@
   "regions": ["fra1"],
   "functions": {
     "api/**": {
-      "excludeFiles": "{public,tools}/**"
+      "excludeFiles": "public/**"
     }
   },
   "headers": [

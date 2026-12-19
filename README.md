@@ -40,14 +40,6 @@ Live-URL: **https://solar-tracker-nu.vercel.app**
 - Die App liefert `public/manifest.webmanifest` und `public/sw.js` aus (nur unter `http:`/`https:` registriert, nicht unter `file://`).
 - Statische Dateien werden per *Network-first*-Strategie gecacht. API-Aufrufe unter `/api/*` werden vom Service Worker **niemals** abgefangen oder gecacht.
 
-## Excel-Daten neu importieren
-
-Die ursprünglichen Excel-Daten aus `Solar_V3.xlsx` können bei Bedarf mit Python und `openpyxl` neu in `public/js/seed-data.js` exportiert werden (`Solar_V3.xlsx` wird dabei nur lesend geöffnet):
-
-```powershell
-python tools/import_excel.py
-```
-
 ## Automatisierte Tests
 
 Die Rechenlogik (`public/js/calc.js`) wird in `public/tests.html` gegen alle Kontrollwerte aus `Solar_V3.xlsx` sowie Randfälle (kumulativer Shelly-Modus, Zahlenformate, Validierung, Proration, Amortisation, Vor-Shelly-Schätzung) getestet:
@@ -66,8 +58,6 @@ Die Rechenlogik (`public/js/calc.js`) wird in `public/tests.html` gegen alle Kon
 │   ├── _auth.js              # HMAC-Session-Cookie & timing-safe Passwortprüfung
 │   ├── auth.js               # GET/POST/DELETE /api/auth
 │   └── data.js               # GET/PUT /api/data (Private Vercel Blob + Tages-Backup)
-├── tools/
-│   └── import_excel.py       # Exportiert Solar_V3.xlsx -> public/js/seed-data.js
 └── public/
     ├── index.html            # Hauptanwendung (Übersicht, Verlauf, Auth-Overlay)
     ├── tests.html            # Browser-Testsuite (PASS/FAIL)
