@@ -21,6 +21,7 @@
         </div>
         <div class="topbar-actions">
           <span id="storage-badge" class="badge badge-neutral" title="Speichermodus">Lokal</span>
+          <button id="btn-logout" type="button" class="btn btn-ghost btn-sm logout-btn" hidden title="Abmelden">Abmelden</button>
           <button id="theme-toggle" type="button" class="icon-btn" aria-label="Farbschema wechseln" title="Hell / Dunkel wechseln">
             <span id="theme-icon" aria-hidden="true">🌙</span>
           </button>
@@ -248,6 +249,24 @@
         <button id="modal-close" type="button" class="icon-btn" aria-label="Schließen">✕</button>
       </div>
       <div id="modal-body" class="modal-body"></div>
+    </div>
+  </div>
+
+  <!-- AUTH OVERLAY (nur sichtbar bei aktiviertem APP_PASSWORD) -->
+  <div id="auth-overlay" class="auth-overlay" hidden>
+    <div class="auth-card" role="dialog" aria-modal="true" aria-labelledby="auth-title">
+      <div class="auth-brand">
+        <img src="icons/icon.svg" alt="" class="brand-icon" width="36" height="36">
+        <h2 id="auth-title">Solar-Tracker</h2>
+      </div>
+      <form id="auth-form" class="reading-form" novalidate>
+        <label class="field">
+          <span class="field-label">Passwort</span>
+          <input id="auth-password" type="password" autocomplete="current-password" placeholder="Passwort eingeben" required>
+        </label>
+        <div id="auth-error" class="alert alert-error" hidden></div>
+        <button id="btn-auth-submit" type="submit" class="btn btn-primary btn-block">Anmelden</button>
+      </form>
     </div>
   </div>
 

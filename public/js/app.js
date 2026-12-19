@@ -11,7 +11,9 @@
     monthlyAgg: [],
     amort: null,
     activeTab: 'uebersicht',
-    toastTimer: null
+    toastTimer: null,
+    authRequired: false,
+    authenticated: true
   };
 
   /* ---------- Utilities ---------- */
@@ -116,6 +118,24 @@
 
   /* ---------- Theme & PWA ---------- */
 
+  function initPwa() {
+    var proto = global.location && global.location.protocol;
+    if (proto !== 'http:' && proto !== 'https:') return;
+
+    if (!document.querySelector('link[rel="manifest"]')) {
+      var link = document.createElement('link');
+      link.rel = 'manifest';
+      link.href = 'manifest.webmanifest';
+      document.head.appendChild(link);
+    }
+
+    if (global.navigator && 'serviceWorker' in global.navigator) {
+      global.navigator.serviceWorker.register('sw.js').catch(function () {
+        // SW-Registrierung ist optional und darf den App-Start nicht blockieren.
+      });
+    }
+  }
+
   function initTheme() {
     var saved = null;
     try {
@@ -165,15 +185,139 @@
       sysEl.textContent = sys ? sys.name : 'Solar-Anlage';
     }
 
+    var mode = (Solar.store && typeof Solar.store.storageMode === 'function')
+      ? Solar.store.storageMode()
+      : 'local';
     var badge = $('storage-badge');
     if (badge) {
-      badge.textContent = 'Lokal';
-      badge.title = 'Daten werden lokal im Browser gespeichert';
+      if (mode === 'cloud') {
+        badge.textContent = 'Cloud';
+        badge.className = 'badge badge-cloud';
+        badge.title = 'Daten werden in der Cloud (Vercel Blob) gespeichert';
+      } else {
+        badge.textContent = 'Lokal';
+        badge.className = 'badge badge-neutral';
+        badge.title = 'Daten werden lokal im Browser gespeichert';
+      }
+    }
+
+    var logoutBtn = $('btn-logout');
+    if (logoutBtn) {
+      logoutBtn.hidden = !(state.authRequired && state.authenticated);
     }
 
     var storageInfo = $('settings-storage-info');
     if (storageInfo) {
-      storageInfo.textContent = 'Speicherort: Browser-Speicher (localStorage). Bitte regelmäßig über „Export JSON“ sichern.';
+      storageInfo.textContent = mode === 'cloud'
+        ? 'Speicherort: Cloud (Vercel Blob) mit lokalem Browser-Cache.'
+        : 'Speicherort: Browser-Speicher (localStorage). Bitte regelmäßig über „JSON exportieren“ sichern.';
+    }
+  }
+
+  function handleAuthRequiredError(err) {
+    if (err && err.code === 'AUTH_REQUIRED') {
+      state.authRequired = true;
+      state.authenticated = false;
+      updateHeader();
+      showAuthOverlay('Sitzung abgelaufen. Bitte erneut anmelden.');
+      return true;
+    }
+    return false;
+  }
+
+  function showAuthOverlay(errorMsg) {
+    var overlay = $('auth-overlay');
+    var errEl = $('auth-error');
+    var pwInput = $('auth-password');
+    if (errEl) {
+      if (errorMsg) {
+        errEl.textContent = errorMsg;
+        errEl.hidden = false;
+      } else {
+        errEl.textContent = '';
+        errEl.hidden = true;
+      }
+    }
+    if (overlay) overlay.hidden = false;
+    if (pwInput) {
+      pwInput.value = '';
+      setTimeout(function () {
+        try { pwInput.focus(); } catch (_err) { /* ignore */ }
+      }, 20);
+    }
+  }
+
+  function hideAuthOverlay() {
+    var overlay = $('auth-overlay');
+    var errEl = $('auth-error');
+    var pwInput = $('auth-password');
+    if (overlay) overlay.hidden = true;
+    if (errEl) {
+      errEl.textContent = '';
+      errEl.hidden = true;
+    }
+    if (pwInput) pwInput.value = '';
+  }
+
+  function initAuth() {
+    var form = $('auth-form');
+    var submitBtn = $('btn-auth-submit');
+    var pwInput = $('auth-password');
+    var errEl = $('auth-error');
+
+    if (form) {
+      form.addEventListener('submit', function (e) {
+        e.preventDefault();
+        var password = pwInput ? pwInput.value : '';
+        if (!password) {
+          if (errEl) {
+            errEl.textContent = 'Bitte Passwort eingeben.';
+            errEl.hidden = false;
+          }
+          if (pwInput) pwInput.focus();
+          return;
+        }
+        if (errEl) {
+          errEl.textContent = '';
+          errEl.hidden = true;
+        }
+        if (submitBtn) submitBtn.disabled = true;
+
+        Promise.resolve(Solar.store.login(password)).then(function (res) {
+          state.authRequired = Boolean(res && res.authRequired);
+          state.authenticated = !state.authRequired || Boolean(res && res.authenticated);
+          hideAuthOverlay();
+          updateHeader();
+          return loadAndRender();
+        }).catch(function (err) {
+          if (errEl) {
+            errEl.textContent = (err && err.message) ? err.message : 'Anmeldung fehlgeschlagen.';
+            errEl.hidden = false;
+          }
+          if (pwInput) {
+            pwInput.focus();
+            if (typeof pwInput.select === 'function') pwInput.select();
+          }
+        }).then(function () {
+          if (submitBtn) submitBtn.disabled = false;
+        });
+      });
+    }
+
+    var logoutBtn = $('btn-logout');
+    if (logoutBtn) {
+      logoutBtn.addEventListener('click', function () {
+        Promise.resolve(Solar.store.logout()).then(function (res) {
+          state.authRequired = Boolean(res && res.authRequired);
+          state.authenticated = !state.authRequired || Boolean(res && res.authenticated);
+          updateHeader();
+          if (state.authRequired && !state.authenticated) {
+            showAuthOverlay('');
+          }
+        }).catch(function (err) {
+          showToast('Abmelden fehlgeschlagen: ' + (err && err.message ? err.message : err), true);
+        });
+      });
     }
   }
 
@@ -185,7 +329,9 @@
       renderActiveTab();
       if (toastMsg) showToast(toastMsg);
     }).catch(function (err) {
-      showToast('Fehler beim Speichern: ' + (err && err.message ? err.message : err), true);
+      if (!handleAuthRequiredError(err)) {
+        showToast('Fehler beim Speichern: ' + (err && err.message ? err.message : err), true);
+      }
       throw err;
     });
   }
@@ -1038,7 +1184,9 @@
           renderActiveTab();
           showToast('Auf Seed-Daten zurückgesetzt');
         }).catch(function (err) {
-          showToast('Zurücksetzen fehlgeschlagen: ' + (err && err.message ? err.message : err), true);
+          if (!handleAuthRequiredError(err)) {
+            showToast('Zurücksetzen fehlgeschlagen: ' + (err && err.message ? err.message : err), true);
+          }
         });
       });
     });
@@ -1450,15 +1598,8 @@
 
   /* ---------- Bootstrap ---------- */
 
-  function boot() {
-    initTheme();
-    initTabs();
-    initErfassen();
-    initVerlauf();
-    initVerwaltung();
-    initModal();
-
-    Promise.resolve(Solar.store.loadData()).then(function (data) {
+  function loadAndRender() {
+    return Promise.resolve(Solar.store.loadData()).then(function (data) {
       if (!data.settings) data.settings = {};
       var needsNormalize = data.settings.shellyMode !== 'period' || Number(data.settings.feedInTariff) !== 0;
       data.settings.shellyMode = 'period';
@@ -1471,12 +1612,52 @@
       }
       state.data = data;
       if (needsNormalize) {
-        Promise.resolve(Solar.store.saveData(state.data)).catch(function () {});
+        Promise.resolve(Solar.store.saveData(state.data)).catch(function (err) {
+          handleAuthRequiredError(err);
+        });
       }
       recompute();
       renderActiveTab();
     }).catch(function (err) {
+      if (err && err.code === 'AUTH_REQUIRED') {
+        state.authRequired = true;
+        state.authenticated = false;
+        updateHeader();
+        showAuthOverlay('');
+        return;
+      }
       showToast('Daten konnten nicht geladen werden: ' + (err && err.message ? err.message : err), true);
+    });
+  }
+
+  function boot() {
+    initPwa();
+    initTheme();
+    initTabs();
+    initErfassen();
+    initVerlauf();
+    initVerwaltung();
+    initModal();
+    initAuth();
+
+    var checkPromise = (Solar.store && typeof Solar.store.checkAuth === 'function')
+      ? Promise.resolve(Solar.store.checkAuth())
+      : Promise.resolve({ authRequired: false, authenticated: true });
+
+    checkPromise.then(function (auth) {
+      state.authRequired = Boolean(auth && auth.authRequired);
+      state.authenticated = !state.authRequired || Boolean(auth && auth.authenticated);
+      updateHeader();
+      if (state.authRequired && !state.authenticated) {
+        showAuthOverlay('');
+        return;
+      }
+      return loadAndRender();
+    }).catch(function () {
+      state.authRequired = false;
+      state.authenticated = true;
+      updateHeader();
+      return loadAndRender();
     });
   }
 

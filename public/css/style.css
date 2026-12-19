@@ -274,6 +274,18 @@ html, body {
   border: 1px solid var(--border);
 }
 
+.badge-cloud {
+  background: var(--export-bg);
+  color: var(--export-text);
+  border: 1px solid rgba(16, 185, 129, 0.35);
+}
+
+.logout-btn {
+  min-height: 34px;
+  padding: 4px 10px;
+  font-size: 0.78rem;
+}
+
 .badge-solar {
   background: var(--solar-bg);
   color: var(--solar-text);
@@ -478,6 +490,7 @@ html, body {
 }
 
 input[type="text"],
+input[type="password"],
 input[type="number"],
 input[type="date"],
 input[type="datetime-local"],
@@ -1212,6 +1225,48 @@ table.data-table {
   justify-content: flex-end;
   gap: 8px;
   margin-top: 8px;
+}
+
+/* Auth Overlay */
+.auth-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  background: rgba(15, 23, 42, 0.72);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+.auth-overlay[hidden] {
+  display: none;
+}
+
+.auth-card {
+  width: 100%;
+  max-width: 360px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 22px 20px;
+  box-shadow: var(--shadow-md);
+}
+
+.auth-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 16px;
+}
+
+.auth-brand h2 {
+  margin: 0;
+  font-size: 1.2rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
 }
 
 /* Responsive Breakpoints */

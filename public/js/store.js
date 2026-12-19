@@ -3,6 +3,39 @@
 
   var STORAGE_KEY = 'solar-data-v1';
   var currentMode = 'local';
+  var authRequiredState = false;
+  var authenticatedState = true;
+
+  function isHttpOrigin() {
+    var proto = global.location && global.location.protocol;
+    return proto === 'http:' || proto === 'https:';
+  }
+
+  function createAuthError(message) {
+    var err = new Error(message || 'Anmeldung erforderlich.');
+    err.code = 'AUTH_REQUIRED';
+    err.status = 401;
+    return err;
+  }
+
+  function parseJsonSafe(res) {
+    return res.text().then(function (text) {
+      if (!text) return null;
+      try {
+        return JSON.parse(text);
+      } catch (_err) {
+        return null;
+      }
+    });
+  }
+
+  function apiFetch(url, options) {
+    var opts = Object.assign({
+      credentials: 'same-origin',
+      cache: 'no-store'
+    }, options || {});
+    return global.fetch(url, opts);
+  }
 
   function clone(obj) {
     return JSON.parse(JSON.stringify(obj));
@@ -162,19 +195,179 @@
     }
   }
 
-  function loadData() {
+  function checkAuth() {
+    if (!isHttpOrigin() || typeof global.fetch !== 'function') {
+      authRequiredState = false;
+      authenticatedState = true;
+      currentMode = 'local';
+      return Promise.resolve({ authRequired: false, authenticated: true, offline: true });
+    }
+    return apiFetch('/api/auth', { method: 'GET' }).then(function (res) {
+      if (!res.ok) {
+        authRequiredState = false;
+        authenticatedState = true;
+        return { authRequired: false, authenticated: true, offline: true };
+      }
+      return parseJsonSafe(res).then(function (payload) {
+        if (!payload || typeof payload !== 'object') {
+          authRequiredState = false;
+          authenticatedState = true;
+          return { authRequired: false, authenticated: true, offline: true };
+        }
+        authRequiredState = Boolean(payload.authRequired);
+        authenticatedState = !authRequiredState || Boolean(payload.authenticated);
+        return {
+          authRequired: authRequiredState,
+          authenticated: authenticatedState
+        };
+      });
+    }).catch(function () {
+      authRequiredState = false;
+      authenticatedState = true;
+      return { authRequired: false, authenticated: true, offline: true };
+    });
+  }
+
+  function login(password) {
+    if (!isHttpOrigin() || typeof global.fetch !== 'function') {
+      authRequiredState = false;
+      authenticatedState = true;
+      return Promise.resolve({ authRequired: false, authenticated: true });
+    }
+    return apiFetch('/api/auth', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ password: String(password == null ? '' : password) })
+    }).then(function (res) {
+      return parseJsonSafe(res).then(function (payload) {
+        if (res.status === 401) {
+          authRequiredState = true;
+          authenticatedState = false;
+          throw createAuthError((payload && payload.error) || 'Falsches Passwort.');
+        }
+        if (!res.ok) {
+          throw new Error((payload && payload.error) || ('Anmeldung fehlgeschlagen (HTTP ' + res.status + ').'));
+        }
+        authRequiredState = Boolean(payload && payload.authRequired);
+        authenticatedState = !authRequiredState || Boolean(payload && payload.authenticated);
+        return {
+          authRequired: authRequiredState,
+          authenticated: authenticatedState
+        };
+      });
+    });
+  }
+
+  function logout() {
+    if (!isHttpOrigin() || typeof global.fetch !== 'function') {
+      authRequiredState = false;
+      authenticatedState = true;
+      return Promise.resolve({ authRequired: false, authenticated: true });
+    }
+    return apiFetch('/api/auth', { method: 'DELETE' }).then(function (res) {
+      return parseJsonSafe(res).then(function (payload) {
+        if (!res.ok) {
+          throw new Error((payload && payload.error) || ('Abmelden fehlgeschlagen (HTTP ' + res.status + ').'));
+        }
+        authRequiredState = Boolean(payload && payload.authRequired);
+        authenticatedState = !authRequiredState || Boolean(payload && payload.authenticated);
+        return {
+          authRequired: authRequiredState,
+          authenticated: authenticatedState
+        };
+      });
+    });
+  }
+
+  function putCloud(normalized) {
+    return apiFetch('/api/data', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(normalized)
+    }).then(function (res) {
+      if (res.status === 401) {
+        authRequiredState = true;
+        authenticatedState = false;
+        throw createAuthError('Sitzung abgelaufen. Bitte erneut anmelden.');
+      }
+      return parseJsonSafe(res).then(function (payload) {
+        if (res.status === 503) {
+          var err503 = new Error((payload && payload.error) || 'Cloud-Speicher ist nicht konfiguriert.');
+          err503.code = 'CLOUD_UNAVAILABLE';
+          err503.status = 503;
+          throw err503;
+        }
+        if (!res.ok) {
+          throw new Error((payload && payload.error) || ('Cloud-Speicherung fehlgeschlagen (HTTP ' + res.status + ').'));
+        }
+        return payload;
+      });
+    });
+  }
+
+  function loadLocalFallback() {
     currentMode = 'local';
     var local = readLocalStorage();
-    if (local) return Promise.resolve(local);
+    if (local) return local;
     var seed = getSeed();
     writeLocalStorage(seed);
-    return Promise.resolve(seed);
+    return seed;
+  }
+
+  function loadData() {
+    if (!isHttpOrigin() || typeof global.fetch !== 'function') {
+      return Promise.resolve(loadLocalFallback());
+    }
+
+    return apiFetch('/api/data', { method: 'GET' }).then(function (res) {
+      if (res.status === 401) {
+        authRequiredState = true;
+        authenticatedState = false;
+        throw createAuthError('Anmeldung erforderlich.');
+      }
+      if (res.status === 503 || !res.ok) {
+        return loadLocalFallback();
+      }
+      return parseJsonSafe(res).then(function (payload) {
+        if (!payload || typeof payload !== 'object') {
+          return loadLocalFallback();
+        }
+        if (payload.initialized === false) {
+          var initial = readLocalStorage() || getSeed();
+          return putCloud(initial).then(function () {
+            writeLocalStorage(initial);
+            currentMode = 'cloud';
+            return initial;
+          }).catch(function (err) {
+            if (err && err.code === 'AUTH_REQUIRED') throw err;
+            currentMode = 'local';
+            writeLocalStorage(initial);
+            return initial;
+          });
+        }
+        if (payload.initialized === true && payload.data) {
+          var normalized = validateAndNormalizeData(payload.data);
+          writeLocalStorage(normalized);
+          currentMode = 'cloud';
+          return normalized;
+        }
+        return loadLocalFallback();
+      });
+    }).catch(function (err) {
+      if (err && err.code === 'AUTH_REQUIRED') throw err;
+      return loadLocalFallback();
+    });
   }
 
   function saveData(data) {
     var normalized = validateAndNormalizeData(data);
     writeLocalStorage(normalized);
-    return Promise.resolve(normalized);
+    if (currentMode !== 'cloud' || !isHttpOrigin() || typeof global.fetch !== 'function') {
+      return Promise.resolve(normalized);
+    }
+    return putCloud(normalized).then(function () {
+      return normalized;
+    });
   }
 
   function resetToSeed() {
@@ -184,6 +377,14 @@
 
   function storageMode() {
     return currentMode;
+  }
+
+  function isAuthRequired() {
+    return authRequiredState;
+  }
+
+  function isAuthenticated() {
+    return authenticatedState;
   }
 
   function triggerDownload(filename, content, mimeType) {
@@ -297,10 +498,20 @@
 
   global.Solar = global.Solar || {};
   global.Solar.store = {
+    load: loadData,
     loadData: loadData,
+    save: saveData,
     saveData: saveData,
+    reset: resetToSeed,
     resetToSeed: resetToSeed,
+    getSeed: getSeed,
+    checkAuth: checkAuth,
+    login: login,
+    logout: logout,
     storageMode: storageMode,
+    authRequired: isAuthRequired,
+    isAuthRequired: isAuthRequired,
+    isAuthenticated: isAuthenticated,
     exportJson: exportJson,
     importJson: importJson,
     exportCsv: exportCsv,
